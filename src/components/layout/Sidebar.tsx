@@ -1241,6 +1241,54 @@ export function Sidebar() {
                 {!sidebarCollapsed && <span>Day Book / Ledger</span>}
               </Link>
 )}
+              {pageVisible('/accounting/advances') && (
+<Link href="/accounting/advances" className={subNavItemClass('/accounting/advances')}>
+                <Calculator className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>Advances & Adjustment</span>}
+              </Link>
+)}
+              {pageVisible('/accounting/aging') && (
+<Link href="/accounting/aging" className={subNavItemClass('/accounting/aging')}>
+                <TrendingUp className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>Outstanding Aging</span>}
+              </Link>
+)}
+              {pageVisible('/accounting/manufacturing-costing') && (
+<Link href="/accounting/manufacturing-costing" className={subNavItemClass('/accounting/manufacturing-costing')}>
+                <Calculator className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>Manufacturing Costing</span>}
+              </Link>
+)}
+              {pageVisible('/accounting/partners') && (
+<Link href="/accounting/partners" className={subNavItemClass('/accounting/partners')}>
+                <Landmark className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>Partner Management</span>}
+              </Link>
+)}
+              {pageVisible('/accounting/finance') && (
+<Link href="/accounting/finance" className={subNavItemClass('/accounting/finance')}>
+                <Landmark className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>Budget & Finance</span>}
+              </Link>
+)}
+              {pageVisible('/accounting/compliance') && (
+<Link href="/accounting/compliance" className={subNavItemClass('/accounting/compliance')}>
+                <FileText className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>Statutory Compliance</span>}
+              </Link>
+)}
+              {pageVisible('/accounting/closing') && (
+<Link href="/accounting/closing" className={subNavItemClass('/accounting/closing')}>
+                <Lock className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>Audit & Closing</span>}
+              </Link>
+)}
+              {pageVisible('/accounting/cost-centres') && (
+<Link href="/accounting/cost-centres" className={subNavItemClass('/accounting/cost-centres')}>
+                <Calculator className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>Cost Centres</span>}
+              </Link>
+)}
               {pageVisible('/accounting/payment-requests') && (
 <Link href="/accounting/payment-requests" className={subNavItemClass('/accounting/payment-requests')}>
                 <HandCoins className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />

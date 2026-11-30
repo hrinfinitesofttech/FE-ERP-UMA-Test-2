@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { request } from '../../../lib/apiClient';
 import { useERP } from '../../../context/ERPContext';
 import {
   Wallet,
@@ -47,6 +48,10 @@ export default function ExpensesPage() {
   const [paymentMode, setPaymentMode] = useState('Bank_Transfer');
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().split('T')[0]);
   const [description, setDescription] = useState('');
+  const [vendorPan, setVendorPan] = useState('');
+  const [tdsSection, setTdsSection] = useState('');
+  const [tdsRate, setTdsRate] = useState(0);
+  const [tdsAmount, setTdsAmount] = useState<number | string>('');
 
   const numSubTotal = Number(subTotal) || 0;
   const taxAmount = (numSubTotal * gstRate) / 100;
@@ -107,7 +112,9 @@ export default function ExpensesPage() {
     e.preventDefault();
     if (!numSubTotal || numSubTotal <= 0) return;
 
+    const tds = tdsSection ? Math.max(0, Number(tdsAmount) || 0) : 0;
     addExpenseEntry({
+      tdsSection: tdsSection || '', tdsRate: tdsSection ? tdsRate : 0, tdsAmount: tds, vendorPan,
       expenseDate,
       category,
       subTotal: numSubTotal,
@@ -119,7 +126,7 @@ export default function ExpensesPage() {
       paymentMode,
       status: 'Pending_Approval',
       description,
-    });
+    } as any);
 
     setToastMessage(`Expense of ₹${grandTotal.toLocaleString()} logged successfully!`);
     setTimeout(() => setToastMessage(''), 4000);
@@ -496,6 +503,30 @@ export default function ExpensesPage() {
                   onChange={(e) => setVendorName(e.target.value)}
                   className="w-full bg-[color:var(--crm-bg-app)] border border-[color:var(--crm-border-default)] rounded-lg px-3 py-2 text-[color:var(--crm-text-primary)] focus:outline-none focus:border-crm-brand-500"
                 />
+              </div>
+
+              <div className="rounded-lg border border-[color:var(--crm-border-default)] bg-slate-50 p-3 space-y-2">
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="text-[11px] font-semibold">Payee PAN
+                    <input value={vendorPan} onChange={(e) => setVendorPan(e.target.value.toUpperCase())} placeholder="Optional" className="block mt-1 w-32 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-mono" />
+                  </label>
+                  <label className="text-[11px] font-semibold">TDS section
+                    <select value={tdsSection} onChange={(e) => { setTdsSection(e.target.value); setTdsAmount(''); }} className="block mt-1 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs">
+                      <option value="">No TDS</option>{['194C', '194H', '194I', '194J', '194A'].map((x) => <option key={x}>{x}</option>)}
+                    </select>
+                  </label>
+                  {tdsSection && (
+                    <button type="button" className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100 cursor-pointer"
+                      onClick={async () => {
+                        try {
+                          const r: any = await request<any>('/accounting/tds-entries/calculate/', { method: 'POST', body: JSON.stringify({ section: tdsSection, amount: numSubTotal, party_pan: vendorPan, date: expenseDate }) });
+                          setTdsRate(r.rate); setTdsAmount(r.tds);
+                        } catch (e) { /* the amount can be typed by hand */ }
+                      }}>Calculate TDS on base amount</button>
+                  )}
+                  {tdsSection && <label className="text-[11px] font-semibold">TDS (₹)<input type="number" step="0.01" value={tdsAmount} onChange={(e) => setTdsAmount(e.target.value === '' ? '' : Number(e.target.value))} className="block mt-1 w-28 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-mono" /></label>}
+                </div>
+                {tdsSection && <p className="text-[11px] text-slate-600">Paid from the bank / cash: ₹{(grandTotal - (Number(tdsAmount) || 0)).toLocaleString('en-IN')}. TDS goes to TDS Payable and is deposited by challan.</p>}
               </div>
 
               <div>

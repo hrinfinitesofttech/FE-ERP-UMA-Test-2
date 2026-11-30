@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { HandCoins, Plus } from 'lucide-react';
 import { toast } from '../../../context/ToastContext';
 import { accountsApi, inr, errMsg } from '../../../lib/accountsApi';
+import { request } from '../../../lib/apiClient';
 import { PageHeader, Loading, ErrorBox, useAsync, card, th, td, num, btnPrimary, btnGhost, inputCls, Modal, Field, Stat, StatusPill } from '../../../components/accounting/AccUI';
 
 export default function PaymentRequestsPage() {
@@ -11,7 +12,7 @@ export default function PaymentRequestsPage() {
   const { data, loading, error, reload } = useAsync<{ rows: any[]; summary: any }>(
     async () => { const [rows, summary] = await Promise.all([accountsApi.paymentRequests(status ? { status } : undefined), accountsApi.paymentSummary()]); return { rows, summary }; }, [status]);
   const [pay, setPay] = useState<any>(null);
-  const [payForm, setPayForm] = useState({ amount: '', payment_mode: 'Bank Transfer', bank_name: '', reference_number: '', payment_date: new Date().toISOString().slice(0, 10) });
+  const [payForm, setPayForm] = useState({ amount: '', payment_mode: 'Bank Transfer', bank_name: '', reference_number: '', payment_date: new Date().toISOString().slice(0, 10), tds_section: '', tds_rate: 0, tds_amount: '' });
   const [neu, setNeu] = useState<any>(null);
   const [busy, setBusy] = useState(false);
 
@@ -19,7 +20,22 @@ export default function PaymentRequestsPage() {
     setBusy(true);
     try { await fn(); toast.success(ok); reload(); } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
   };
-  const openPay = (r: any) => { setPay(r); setPayForm((f) => ({ ...f, amount: String(r.balance) })); };
+  const openPay = (r: any) => { setPay(r); setPayForm((f) => ({ ...f, amount: String(r.balance), tds_section: '', tds_rate: 0, tds_amount: '' })); };
+  const approve = async (r: any) => {
+    setBusy(true);
+    try {
+      const x: any = await accountsApi.approveRequest(r.id);
+      toast.success(x.fully_approved ? 'Fully approved - ready to pay' : `Approval recorded (${(x.approvals || []).length}/${x.requirement?.needed}). Still needed: ${x.requirement?.label}`);
+      reload();
+    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+  };
+  const calcTds = async () => {
+    try {
+      const x: any = await request<any>('/accounting/tds-entries/calculate/', { method: 'POST', body: JSON.stringify({ section: payForm.tds_section, amount: Number(payForm.amount) || 0, party_id: pay.supplier_id, date: payForm.payment_date }) });
+      setPayForm((f) => ({ ...f, tds_rate: x.rate, tds_amount: String(x.tds) }));
+      toast.info(x.applicable ? `TDS ${x.rate}% = ₹${x.tds}` : (x.reason || 'TDS not applicable'));
+    } catch (e) { toast.error(errMsg(e)); }
+  };
   const doPay = async () => {
     await act(() => accountsApi.payRequest(pay.id, { ...payForm, amount: payForm.amount }), 'Payment posted to ledger');
     setPay(null);
@@ -58,10 +74,10 @@ export default function PaymentRequestsPage() {
                       <td className={td}>{r.source_ref}{r.po_number ? <div className="text-[10px] text-[color:var(--crm-text-secondary)]">PO {r.po_number}</div> : null}</td>
                       <td className={td}>{r.due_date || '-'}</td>
                       <td className={`${td} ${num}`}>{inr(r.amount)}</td><td className={`${td} ${num}`}>{inr(r.paid_amount)}</td>
-                      <td className={td}><StatusPill s={r.status} /></td>
+                      <td className={td}><StatusPill s={r.status} />{r.status === 'Pending' && <div className="text-[10px] text-slate-500 mt-0.5">{(r.approvals || []).length ? `Approved by ${(r.approvals || []).map((a: any) => a.by).join(', ')}` : (Number(r.amount) <= 10000 ? 'Needs Accounts Manager' : Number(r.amount) <= 100000 ? 'Needs one Partner' : 'Needs both Partners')}</div>}</td>
                       <td className={`${td} whitespace-nowrap`}>
-                        {r.status === 'Pending' && <><button disabled={busy} className="text-blue-700 underline mr-3 cursor-pointer" onClick={() => act(() => accountsApi.approveRequest(r.id), 'Approved')}>Approve</button><button disabled={busy} className="text-red-600 underline mr-3 cursor-pointer" onClick={() => { const m = prompt('Reason for rejection?'); if (m !== null) act(() => accountsApi.rejectRequest(r.id, m), 'Rejected'); }}>Reject</button></>}
-                        {(r.status === 'Pending' || r.status === 'Approved') && <button disabled={busy} className="text-emerald-700 font-semibold underline cursor-pointer" onClick={() => openPay(r)}>Pay</button>}
+                        {r.status === 'Pending' && <><button disabled={busy} className="text-blue-700 underline mr-3 cursor-pointer" onClick={() => approve(r)}>Approve</button><button disabled={busy} className="text-red-600 underline mr-3 cursor-pointer" onClick={() => { const m = prompt('Reason for rejection?'); if (m !== null) act(() => accountsApi.rejectRequest(r.id, m), 'Rejected'); }}>Reject</button></>}
+                        {r.status === 'Approved' && <button disabled={busy} className="text-emerald-700 font-semibold underline cursor-pointer" onClick={() => openPay(r)}>Pay</button>}
                       </td>
                     </tr>
                   ))}
@@ -77,6 +93,14 @@ export default function PaymentRequestsPage() {
           <div className="space-y-3">
             <p className="text-xs">Outstanding: <b>₹{inr(pay.balance, false)}</b></p>
             <Field label="Amount (₹)"><input type="number" min={0} step="0.01" className={inputCls} value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} /></Field>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label="TDS section"><select className={inputCls} value={payForm.tds_section} onChange={(e) => setPayForm({ ...payForm, tds_section: e.target.value, tds_amount: '' })}><option value="">No TDS</option>{['194C', '194H', '194I', '194J', '194A', '194Q'].map((x) => <option key={x}>{x}</option>)}</select></Field>
+                {payForm.tds_section && <button type="button" className={btnGhost} onClick={calcTds}>Calculate</button>}
+                {payForm.tds_section && <Field label="TDS (₹)"><input type="number" step="0.01" className={inputCls} value={payForm.tds_amount} onChange={(e) => setPayForm({ ...payForm, tds_amount: e.target.value })} /></Field>}
+              </div>
+              {payForm.tds_section && <p className="text-[11px] text-slate-600">Cash paid from the bank = ₹{inr((Number(payForm.amount) || 0) - (Number(payForm.tds_amount) || 0), false)}; the request is settled by the full amount above.</p>}
+            </div>
             <Field label="Payment date"><input type="date" className={inputCls} value={payForm.payment_date} onChange={(e) => setPayForm({ ...payForm, payment_date: e.target.value })} /></Field>
             <Field label="Mode"><select className={inputCls} value={payForm.payment_mode} onChange={(e) => setPayForm({ ...payForm, payment_mode: e.target.value })}>{['Bank Transfer', 'Cheque', 'UPI', 'Cash'].map((m) => <option key={m}>{m}</option>)}</select></Field>
             {payForm.payment_mode !== 'Cash' && <Field label="Bank account (ledger name, optional)"><input className={inputCls} value={payForm.bank_name} onChange={(e) => setPayForm({ ...payForm, bank_name: e.target.value })} placeholder="Bank Account (Main)" /></Field>}

@@ -13000,7 +13000,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     });
 
     // Update Purchase Invoice payment status and balance
-    const payAmt = Number(newPay.amountPaid ?? newPay.amount ?? 0);
+    const payAmt = Number(newPay.amountPaid ?? newPay.amount ?? 0) + Number((newPay as any).tdsAmount || 0);   // cash + TDS withheld settle the bill
     if (newPay.purchaseInvoiceNumber && newPay.purchaseInvoiceNumber !== 'Direct Payment') {
       const matchedInv = purchaseInvoices.find(
         (inv) =>

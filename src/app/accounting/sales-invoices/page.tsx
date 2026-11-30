@@ -7,6 +7,8 @@ import { useERP } from '../../../context/ERPContext';
 import { SalesInvoice } from '../../../types/accounting';
 import { ERPListPageLayout, ERPColumn } from '../../../components/ui/ERPListPageLayout';
 import { printContent } from '@/lib/printUtils';
+import { request } from '../../../lib/apiClient';
+import { toast } from '../../../context/ToastContext';
 import { Receipt, Search, Plus, Filter, CheckCircle2, Clock, Eye, Download, FileSpreadsheet, Building, Users, Printer, X, Coins, Sparkles, Truck } from 'lucide-react';
 
 function SalesInvoicesContent() {
@@ -30,6 +32,8 @@ function SalesInvoicesContent() {
   const [placeOfSupply, setPlaceOfSupply] = useState('Gujarat (24)');
 
   // Form line items
+  const [hsnList, setHsnList] = useState<{ code: string; description: string }[]>([]);
+  useEffect(() => { request<any[]>('/accounting/hsn-codes/', {}, true).then((r) => setHsnList((Array.isArray(r) ? r : []).map((h: any) => ({ code: h.code, description: h.description })))).catch(() => {}); }, []);
   const [items, setItems] = useState<Array<{ description: string; hsnSac: string; qty: number | string; unitPrice: number | string; taxRate: number | string }>>([
     { description: 'Automated Hydraulic Scrap Baling Press 100-Ton', hsnSac: '8462', qty: 1, unitPrice: 3800000, taxRate: 18 },
   ]);
@@ -112,7 +116,7 @@ function SalesInvoicesContent() {
       if (matchedSo.items && matchedSo.items.length > 0) {
         const autoItems = matchedSo.items.map((it: any) => ({
           description: it.productName ? `${it.productName}${it.specification ? ' - ' + it.specification : ''}` : it.description || 'Machinery / Equipment',
-          hsnSac: it.hsnSac || it.hsnCode || '8462',
+          hsnSac: it.hsnSac || it.hsnCode || '',   // the HSN of THIS product: a wrong guess is rejected by the e-invoice portal
           qty: Number(it.quantity || it.qty || 1),
           unitPrice: Number(it.rate || it.unitPrice || it.amount || 0),
           taxRate: 18,
@@ -147,7 +151,7 @@ function SalesInvoicesContent() {
   });
 
   const handleAddItem = () => {
-    setItems((prev) => [...prev, { description: '', hsnSac: '8462', qty: 1, unitPrice: 0, taxRate: 18 }]);
+    setItems((prev) => [...prev, { description: '', hsnSac: '', qty: 1, unitPrice: 0, taxRate: 18 }]);
   };
 
   const handleRemoveItem = (idxToRemove: number) => {
@@ -156,6 +160,11 @@ function SalesInvoicesContent() {
 
   const handleCreateInvoice = (e: React.FormEvent) => {
     e.preventDefault();
+    const badHsn = items.findIndex((it) => !/^(\d{4}|\d{6}|\d{8})$/.test(String(it.hsnSac || '').trim()));
+    if (badHsn >= 0) {
+      toast.error(`Line ${badHsn + 1}: HSN / SAC must be 4, 6 or 8 digits (needed for GST returns, e-invoice and e-way bill).`);
+      return;
+    }
     const cust = customers.find((c) => c.id === customerId) || customers[0];
 
     let subTotal = 0;
@@ -422,6 +431,7 @@ function SalesInvoicesContent() {
             </div>
 
             <form onSubmit={handleCreateInvoice} className="space-y-4 text-xs">
+              <datalist id="hsn-master-list">{hsnList.map((h) => <option key={h.code} value={h.code}>{h.description}</option>)}</datalist>
               {/* Sales Order Auto-Fetch Selection */}
               <div className="bg-amber-500/10 border border-amber-500/20 p-3 rounded-xl">
                 <label className="block text-amber-900 font-semibold mb-1 text-[11px]">
@@ -542,6 +552,10 @@ function SalesInvoicesContent() {
                             const val = e.target.value;
                             setItems((prev) => prev.map((item, i) => (i === idx ? { ...item, hsnSac: val } : item)));
                           }}
+                          list="hsn-master-list"
+                          inputMode="numeric"
+                          maxLength={8}
+                          placeholder="e.g. 8419"
                           className="w-full bg-white border border-[color:var(--crm-border-default)] rounded-lg px-2 py-1.5 text-[color:var(--crm-text-primary)] text-xs font-mono"
                         />
                       </div>

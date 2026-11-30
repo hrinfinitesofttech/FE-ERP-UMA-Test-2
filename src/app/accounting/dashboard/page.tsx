@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useERP } from '../../../context/ERPContext';
 import { api } from '../../../lib/apiClient';
+import FinanceStrip from '../../../components/accounting/FinanceStrip';
 import {
   Landmark,
   TrendingUp,
@@ -175,6 +176,8 @@ export default function AccountingDashboardPage() {
           </Link>
         </div>
       </div>
+
+      <FinanceStrip />
 
       {/* 14 KPI Cards Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">

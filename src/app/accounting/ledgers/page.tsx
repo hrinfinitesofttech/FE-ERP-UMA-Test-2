@@ -6,7 +6,7 @@ import { toast } from '../../../context/ToastContext';
 import { accountsApi, inr, errMsg, downloadCSV } from '../../../lib/accountsApi';
 import { PageHeader, CsvBtn, Loading, ErrorBox, useAsync, card, th, td, num, btnPrimary, btnGhost, inputCls, Modal, Field } from '../../../components/accounting/AccUI';
 
-const empty = { id: 0, name: '', group: '', opening_balance: '0', opening_type: 'Dr', status: 'Active' };
+const empty = { id: 0, name: '', group: '', opening_balance: '0', opening_type: 'Dr', status: 'Active', gstin: '', pan: '', credit_days: 0, credit_limit: '0', cost_centre: '', address: '' };
 
 export default function LedgerMasterPage() {
   const { data, loading, error, reload } = useAsync<{ groups: any[]; ledgers: any[] }>(
@@ -23,7 +23,7 @@ export default function LedgerMasterPage() {
   const save = async () => {
     if (!form.name.trim()) return toast.error('Ledger name is required');
     if (!form.group) return toast.error('Select an account group');
-    const body = { name: form.name.trim(), group: Number(form.group), opening_balance: form.opening_balance || '0', opening_type: form.opening_type, status: form.status };
+    const body = { name: form.name.trim(), group: Number(form.group), opening_balance: form.opening_balance || '0', opening_type: form.opening_type, status: form.status, gstin: form.gstin || '', pan: form.pan || '', credit_days: Number(form.credit_days) || 0, credit_limit: form.credit_limit || '0', cost_centre: form.cost_centre || '', address: form.address || '' };
     try {
       if (form.id) await accountsApi.updateLedger(form.id, body); else await accountsApi.createLedger(body);
       toast.success('Ledger saved'); setForm(null); reload();
@@ -90,6 +90,14 @@ export default function LedgerMasterPage() {
             <div className="grid grid-cols-2 gap-3">
               <Field label="Opening balance (₹)"><input type="number" min={0} step="0.01" className={inputCls} value={form.opening_balance} onChange={(e) => setForm({ ...form, opening_balance: e.target.value })} /></Field>
               <Field label="Dr / Cr"><select className={inputCls} value={form.opening_type} onChange={(e) => setForm({ ...form, opening_type: e.target.value })}><option>Dr</option><option>Cr</option></select></Field>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="GSTIN"><input className={inputCls} value={form.gstin || ''} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} /></Field>
+              <Field label="PAN"><input className={inputCls} value={form.pan || ''} onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })} /></Field>
+              <Field label="Credit period (days)"><input type="number" min={0} className={inputCls} value={form.credit_days ?? 0} onChange={(e) => setForm({ ...form, credit_days: e.target.value })} /></Field>
+              <Field label="Credit limit (₹)"><input type="number" min={0} step="0.01" className={inputCls} value={form.credit_limit ?? 0} onChange={(e) => setForm({ ...form, credit_limit: e.target.value })} /></Field>
+              <Field label="Cost centre"><input className={inputCls} value={form.cost_centre || ''} onChange={(e) => setForm({ ...form, cost_centre: e.target.value })} /></Field>
+              <Field label="Address"><input className={inputCls} value={form.address || ''} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
             </div>
             <Field label="Status"><select className={inputCls} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}><option>Active</option><option>Inactive</option></select></Field>
             <p className="text-[11px] text-[color:var(--crm-text-secondary)]">Opening balance applies to Balance Sheet accounts only (assets, liabilities, capital). Income/expense ledgers start from zero each year.</p>

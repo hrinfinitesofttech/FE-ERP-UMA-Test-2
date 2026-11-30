@@ -12,6 +12,7 @@ import {
 import { BankAccount, PurchaseInvoice } from '../../../types/accounting';
 import { toast } from '../../../context/ToastContext';
 import { printContent } from '@/lib/printUtils';
+import { request } from '../../../lib/apiClient';
 
 function numberToIndianWords(num: number): string {
   if (!num || isNaN(num) || num <= 0) return 'Zero Rupees Only';
@@ -66,6 +67,10 @@ function SupplierPaymentsContent() {
   const [referenceNo, setReferenceNo] = useState('');
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [remarks, setRemarks] = useState('');
+  // TDS withheld from this payment (rates and thresholds come from the TDS rate master on the server)
+  const [tdsSection, setTdsSection] = useState('');
+  const [tdsRate, setTdsRate] = useState(0);
+  const [tdsAmount, setTdsAmount] = useState<number | string>('');
 
   // Handle URL query parameters when navigating from Purchase Invoice (e.g. ?supplierId=...&invoiceNo=...&amount=...)
   useEffect(() => {
@@ -181,11 +186,17 @@ function SupplierPaymentsContent() {
       accountNumber: '33445566778',
     };
 
-    const finalAmount = Number(amountPaid) || 0;
-    if (finalAmount <= 0) {
+    const gross = Number(amountPaid) || 0;
+    if (gross <= 0) {
       toast.warning('Please enter a valid payment amount greater than zero.');
       return;
     }
+    const tds = tdsSection ? Math.max(0, Number(tdsAmount) || 0) : 0;
+    if (tds >= gross) {
+      toast.warning('TDS must be less than the payment amount.');
+      return;
+    }
+    const finalAmount = gross - tds;   // cash that leaves the bank; the bill is settled by cash + TDS
 
     try {
       addSupplierPayment({
@@ -197,6 +208,9 @@ function SupplierPaymentsContent() {
         bankAccountId: bank.id,
         bankName: bank.bankName,
         amountPaid: finalAmount,
+        tdsSection: tdsSection || '',
+        tdsRate: tdsSection ? tdsRate : 0,
+        tdsAmount: tds,
         referenceNumber: referenceNo || `UTR-${Date.now().toString().slice(-8)}`,
         status: 'Paid',
         remarks: remarks || 'Vendor bill disbursement',
@@ -206,6 +220,8 @@ function SupplierPaymentsContent() {
       setIsModalOpen(false);
       setAmountPaid('');
       setReferenceNo('');
+      setTdsSection('');
+      setTdsAmount('');
     } catch (err) {
       console.error('Error recording supplier payment:', err);
     }
@@ -556,6 +572,36 @@ function SupplierPaymentsContent() {
                       {numberToIndianWords(Number(amountPaid))}
                     </span>
                   )}
+                </div>
+
+                <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="text-[11px] font-bold text-slate-700">TDS section
+                      <select value={tdsSection} onChange={(e) => { setTdsSection(e.target.value); setTdsAmount(''); }} className="block mt-1 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs">
+                        <option value="">No TDS</option>{['194C', '194H', '194I', '194J', '194A', '194Q'].map((x) => <option key={x}>{x}</option>)}
+                      </select>
+                    </label>
+                    {tdsSection && (
+                      <button type="button" className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold hover:bg-slate-100 cursor-pointer"
+                        onClick={async () => {
+                          const sp: any = suppliers.find((x) => x.id === supplierId) || {};
+                          try {
+                            const r: any = await request<any>('/accounting/tds-entries/calculate/', { method: 'POST', body: JSON.stringify({ section: tdsSection, amount: Number(amountPaid) || 0, party_pan: sp.pan || sp.panNumber || '', party_id: supplierId, date: paymentDate }) });
+                            setTdsRate(r.rate); setTdsAmount(r.tds);
+                            toast.info(r.applicable ? `TDS ${r.rate}% = ₹${r.tds}` : (r.reason || 'TDS not applicable'));
+                          } catch (e: any) { toast.error(e?.message || 'Could not calculate TDS'); }
+                        }}>Calculate TDS</button>
+                    )}
+                    {tdsSection && (
+                      <label className="text-[11px] font-bold text-slate-700">TDS amount (₹)
+                        <input type="number" step="0.01" value={tdsAmount} onChange={(e) => setTdsAmount(e.target.value === '' ? '' : Number(e.target.value))} className="block mt-1 w-28 bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs font-mono" />
+                      </label>
+                    )}
+                  </div>
+                  {tdsSection && Number(amountPaid) > 0 && (
+                    <p className="text-[11px] text-slate-600">The amount above is the <b>gross</b> amount settled. Cash paid from the bank = <b>₹ {(Number(amountPaid) - (Number(tdsAmount) || 0)).toLocaleString('en-IN')}</b>; TDS ₹ {(Number(tdsAmount) || 0).toLocaleString('en-IN')} goes to TDS Payable and is deposited by challan.</p>
+                  )}
+                  {!invoiceNumber && <p className="text-[11px] text-amber-700">No bill selected: this payment is recorded as a <b>vendor advance</b> and can be adjusted against the bill later (Accounting → Advances).</p>}
                 </div>
 
                 <div>

@@ -360,6 +360,9 @@ export interface CustomerReceipt {
 
 export interface SupplierPayment {
   id: string;
+  tdsSection?: string;
+  tdsRate?: number;
+  tdsAmount?: number;
   paymentNumber: string;
   date?: string;
   paymentDate?: string;

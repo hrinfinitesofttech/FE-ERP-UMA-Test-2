@@ -1,13 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useERP } from '../../../context/ERPContext';
 import { toast } from '../../../context/ToastContext';
+import { request } from '../../../lib/apiClient';
 import { Settings, Lock, CheckCircle2, ShieldCheck, AlertCircle, Calendar } from 'lucide-react';
 
 export default function AccountingSettingsPage() {
   const { financialYears, closeFinancialYear } = useERP();
-  const [lockDate, setLockDate] = useState(() => (typeof window !== 'undefined' && localStorage.getItem('UMA_ERP_accountingLockDate')) || '2026-03-31');
+  const [lockDate, setLockDate] = useState('');
+  const [lockedOnServer, setLockedOnServer] = useState('');
+  useEffect(() => { request<any>('/accounting/policy/', {}, true).then((p) => { setLockDate(p.lockDate || ''); setLockedOnServer(p.lockDate || ''); }).catch(() => {}); }, []);
 
   return (
     <div className="p-6 space-y-6 bg-[color:var(--crm-bg-app)]  text-[color:var(--crm-text-primary)]">
@@ -67,7 +70,7 @@ export default function AccountingSettingsPage() {
 
           <div className="space-y-3 text-xs">
             <p className="text-[color:var(--crm-text-secondary)]">
-              Prevent back-dated voucher creation or edits prior to the specified lock date to comply with GST and Tax Audit rules.
+              Prevent back-dated voucher creation or edits on or before the lock date to comply with GST and Tax Audit rules. This is enforced by the server for invoices, receipts, payments, journals, expenses and partner entries. (Closing a month or year in Audit & Financial Closing sets it too.)
             </p>
 
             <div>
@@ -82,7 +85,13 @@ export default function AccountingSettingsPage() {
 
             <button
               type="button"
-              onClick={() => { localStorage.setItem('UMA_ERP_accountingLockDate', lockDate); toast.success(`Lock date ${lockDate} saved on this device. It is a reminder only: the server does not block back-dated vouchers yet.`); }}
+              onClick={async () => {
+                try {
+                  const r: any = await request<any>('/accounting/policy/', { method: 'POST', body: JSON.stringify({ lock_date: lockDate || '' }) });
+                  setLockedOnServer(r.lockDate || '');
+                  toast.success(r.lockDate ? `Books are locked up to ${r.lockDate} on the server. Older entries cannot be added, changed or deleted.` : 'Books unlocked.');
+                } catch (e: any) { toast.error(e?.data?.error || e?.message || 'Only a manager or admin can change the lock date.'); }
+              }}
               className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold transition cursor-pointer">
               Save Lock Date Preferences
             </button>

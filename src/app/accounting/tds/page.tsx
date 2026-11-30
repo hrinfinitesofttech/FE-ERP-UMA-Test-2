@@ -1,342 +1,116 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { useERP } from '../../../context/ERPContext';
-import { Calculator, Plus, Search, FileText, Download, CheckCircle2, Landmark, Check, AlertCircle, Printer, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Calculator, Download, Landmark } from 'lucide-react';
 import { toast } from '../../../context/ToastContext';
-import { printContent } from '../../../lib/printUtils';
+import {
+  CrudTable, DataTable, ErrorBox, FormModal, Loading, PageHeader, Stat, Tabs, act, api, asList, btn, btnPrimary, card, downloadCsv, fmtDate, fyOf, inputCls, inr, today, useLoad,
+} from '../../../components/accounting/FinKit';
 
-export default function TDSCompliancePage() {
-  const { tdsMasters, purchaseInvoices, bankAccounts, updateBankAccount } = useERP();
-  const [searchTerm, setSearchTerm] = useState('');
-  const [isChallanModalOpen, setIsChallanModalOpen] = useState(false);
-  const [selectedBankId, setSelectedBankId] = useState(bankAccounts[0]?.id || '');
-  const [bsrCode, setBsrCode] = useState('0210045');
-  const [challanNo, setChallanNo] = useState(`CH-${Math.floor(10000 + Math.random() * 90000)}`);
-  const [paidChallans, setPaidChallans] = useState<{ id: string; bsrCode: string; challanNo: string; amount: number; date: string; bankName: string }[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = localStorage.getItem('UMA_ERP_tdsChallans');
-        if (stored) return JSON.parse(stored);
-      } catch (_) {}
-    }
-    return [];
-  });
-  const [toastMessage, setToastMessage] = useState('');
+const SECTIONS = ['192', '194A', '194C', '194H', '194I', '194J', '194Q', '194T'];
 
-  // Real TDS Deductions from Vendor Bills
-  const billsWithTDS = useMemo(() => {
-    return (purchaseInvoices || []).filter((inv) => {
-      const tds = Number(inv.tdsAmount ?? inv.tdsDeducted ?? 0);
-      return tds > 0;
-    });
-  }, [purchaseInvoices]);
-
-  const totalTDSDeducted = useMemo(() => {
-    return billsWithTDS.reduce((acc, inv) => acc + Number(inv.tdsAmount ?? inv.tdsDeducted ?? 0), 0);
-  }, [billsWithTDS]);
-
-  const totalTdsDeposited = useMemo(() => {
-    return paidChallans.reduce((acc, c) => acc + Number(c.amount || 0), 0);
-  }, [paidChallans]);
-
-  const pendingTdsDeposit = Math.max(0, totalTDSDeducted - totalTdsDeposited);
-
-  const filteredBills = useMemo(() => {
-    return billsWithTDS.filter(
-      (inv) =>
-        !searchTerm.trim() ||
-        inv.invoiceNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        inv.vendorInvoiceNumber?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        inv.supplierName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        inv.tdsSection?.toLowerCase().includes(searchTerm.toLowerCase())
-    );
-  }, [billsWithTDS, searchTerm]);
-
-  const handlePayChallan = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (pendingTdsDeposit <= 0) {
-      toast.warning('No pending TDS to deposit to Government!');
-      return;
-    }
-
-    const bank = bankAccounts.find((b) => b.id === selectedBankId) || bankAccounts[0];
-    const newChallan = {
-      id: `CHALLAN-${Date.now()}`,
-      bsrCode,
-      challanNo,
-      amount: pendingTdsDeposit,
-      date: new Date().toISOString().split('T')[0],
-      bankName: bank?.bankName || 'HDFC Bank',
-    };
-
-    const updatedChallans = [newChallan, ...paidChallans];
-    setPaidChallans(updatedChallans);
-    if (typeof window !== 'undefined') {
-      try { localStorage.setItem('UMA_ERP_tdsChallans', JSON.stringify(updatedChallans)); } catch (_) {}
-    }
-
-    // Deduct from Bank Account
-    if (bank) {
-      updateBankAccount(bank.id, {
-        currentBalance: Math.max(0, Number(bank.currentBalance || 0) - pendingTdsDeposit),
-      });
-    }
-
-    setIsChallanModalOpen(false);
-    toast.success(`Challan 281 generated and ₹${pendingTdsDeposit.toLocaleString('en-IN')} deposited to Govt.`);
-    setToastMessage(`Challan 281 generated and ₹${pendingTdsDeposit.toLocaleString('en-IN')} deposited to Govt.`);
-    setTimeout(() => setToastMessage(''), 4000);
-  };
-
+export default function TDSPage() {
+  const [tab, setTab] = useState('register');
   return (
-    <div className="p-6 space-y-6 bg-[color:var(--crm-bg-app)] min-h-screen text-[color:var(--crm-text-primary)]">
-      {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-6 right-6 z-50 flex items-center gap-2 bg-[color:var(--crm-text-primary)] text-white px-5 py-3 rounded-xl shadow-2xl border border-white/10 text-xs font-semibold animate-in fade-in slide-in-from-top-4 print:hidden">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-        </div>
+    <div className="p-4 md:p-6 space-y-4 text-[color:var(--crm-text-primary)]">
+      <PageHeader title="TDS & Taxation" subtitle="Tax deducted at source: calculate it from the rate master, withhold it on payment, deposit it by challan and prepare the quarterly return data." />
+      <Tabs value={tab} onChange={setTab} tabs={[{ key: 'register', label: 'Deduction Register & Challan' }, { key: 'calc', label: 'TDS Calculator' }, { key: 'quarterly', label: 'Quarterly Return (26Q)' }, { key: 'rates', label: 'Rate Master' }]} />
+      {tab === 'register' && <Register />}
+      {tab === 'calc' && <Calc />}
+      {tab === 'quarterly' && <Quarterly />}
+      {tab === 'rates' && (
+        <>
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">Rates and thresholds are data, not code: they change with the Finance Act. Add a new row with a new <b>effective from</b> date when the law changes, and have your CA confirm the figures.</div>
+          <CrudTable path="/tds-sections" title="TDS section" addLabel="Add" defaults={{ appliesTo: 'Supplier', rateNoPan: 20, effectiveFrom: '2024-04-01', isActive: true }}
+            fields={[{ key: 'section', label: 'Section', required: true, hint: 'e.g. 194C' }, { key: 'description', label: 'Nature of payment', span: 2 }, { key: 'appliesTo', label: 'Applies to', type: 'select', options: ['Supplier', 'Employee', 'Partner'] },
+              { key: 'rateIndividual', label: 'Rate - individual / HUF (%)', type: 'number', required: true }, { key: 'rateCompany', label: 'Rate - firm / company (%)', type: 'number', required: true },
+              { key: 'rateNoPan', label: 'Rate when PAN is missing (%)', type: 'number' }, { key: 'singleThreshold', label: 'Single payment threshold (₹)', type: 'number' }, { key: 'annualThreshold', label: 'Yearly threshold (₹)', type: 'number' },
+              { key: 'effectiveFrom', label: 'Effective from', type: 'date', required: true }, { key: 'effectiveTo', label: 'Effective to', type: 'date' }, { key: 'remarks', label: 'Remarks', span: 2 }, { key: 'isActive', label: 'Active', type: 'checkbox', hint: 'In use' }]}
+            beforeSave={(v) => ({ ...v, effectiveTo: v.effectiveTo || null })}
+            cols={[{ key: 'section', label: 'Section' }, { key: 'description', label: 'Nature' }, { key: 'rateIndividual', label: 'Ind. %', right: true }, { key: 'rateCompany', label: 'Firm %', right: true }, { key: 'rateNoPan', label: 'No PAN %', right: true },
+              { key: 'singleThreshold', label: 'Single limit', money: true }, { key: 'annualThreshold', label: 'Yearly limit', money: true }, { key: 'effectiveFrom', label: 'From', render: (r) => fmtDate(r.effectiveFrom) }, { key: 'isActive', label: 'Active', render: (r) => (r.isActive ? 'Yes' : 'No') }]} />
+        </>
       )}
+    </div>
+  );
+}
 
-      <div id="printable-tds-report" className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-[color:var(--crm-border-default)] shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-violet-500/20 rounded-xl text-violet-600">
-              <Calculator className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[color:var(--crm-text-primary)]">TDS Compliance & Form 26Q Register</h1>
-              <p className="text-xs text-[color:var(--crm-text-secondary)] mt-0.5">Tax Deducted at Source • Section 194C (Subcontracting), 194J (Professional), 194Q (Goods), 194I (Rent)</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 print:hidden">
-            <button
-              onClick={() => printContent('printable-tds-report', { title: 'TDS_Form26Q_Register' })}
-              className="flex items-center gap-2 bg-white hover:bg-slate-50 border border-[color:var(--crm-border-default)] text-[color:var(--crm-text-primary)] font-semibold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print Form 26Q</span>
-            </button>
-            <button
-              onClick={() => setIsChallanModalOpen(true)}
-              disabled={pendingTdsDeposit <= 0}
-              className="flex items-center gap-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-sm"
-            >
-              <Landmark className="w-4 h-4" />
-              <span>Pay TDS via Challan 281</span>
-            </button>
-          </div>
-        </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white p-5 rounded-2xl border border-[color:var(--crm-border-default)] shadow-sm space-y-2">
-          <span className="text-xs text-[color:var(--crm-text-secondary)] uppercase font-semibold">Total TDS Deducted</span>
-          <div className="text-2xl font-bold text-violet-600 font-mono">₹{totalTDSDeducted.toLocaleString('en-IN')}</div>
-          <div className="text-[11px] text-[color:var(--crm-text-secondary)]">{billsWithTDS.length} Vendor Bills with TDS withholding</div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-[color:var(--crm-border-default)] shadow-sm space-y-2">
-          <span className="text-xs text-[color:var(--crm-text-secondary)] uppercase font-semibold">TDS Deposited to Govt</span>
-          <div className="text-2xl font-bold text-emerald-600 font-mono">₹{totalTdsDeposited.toLocaleString('en-IN')}</div>
-          <div className="text-[11px] text-emerald-600 font-semibold">{paidChallans.length} Challan 281 OLTAS receipts</div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-[color:var(--crm-border-default)] shadow-sm space-y-2">
-          <span className="text-xs text-[color:var(--crm-text-secondary)] uppercase font-semibold">Pending TDS Deposit</span>
-          <div className="text-2xl font-bold text-amber-600 font-mono">₹{pendingTdsDeposit.toLocaleString('en-IN')}</div>
-          <div className="text-[11px] text-[color:var(--crm-text-secondary)]">Due by 7th of next calendar month</div>
-        </div>
+function Register() {
+  const [fy, setFy] = useState(fyOf());
+  const [quarter, setQuarter] = useState('');
+  const [dep, setDep] = useState('');
+  const [sel, setSel] = useState<number[]>([]);
+  const [pay, setPay] = useState(false);
+  const q = `?fy=${fy}${quarter ? `&quarter=${quarter}` : ''}${dep ? `&deposited=${dep}` : ''}`;
+  const { data, loading, error, reload } = useLoad(() => api.get(`/finance-reports/tds-register/${q}`), [q]);
+  const deposit = async (v: any) => {
+    const r = await act(() => api.post('/tds-entries/deposit/', { ids: sel, challan_no: v.challanNo, challan_date: v.challanDate, bank_name: v.bankName }), (x: any) => `Deposited ₹ ${inr(x.amount)} (voucher ${x.voucherNo})`);
+    if (r) { setPay(false); setSel([]); reload(); }
+  };
+  if (loading) return <Loading />;
+  if (error) return <ErrorBox msg={error} retry={reload} />;
+  const rows = data.rows as any[];
+  const selAmt = rows.filter((r) => sel.includes(r.id)).reduce((a, r) => a + r.tds, 0);
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3"><Stat label="TDS deducted" value={`₹ ${inr(data.totals.tds)}`} /><Stat label="Deposited with challan" value={`₹ ${inr(data.totals.deposited)}`} tone="good" />
+        <Stat label="Pending deposit" value={`₹ ${inr(data.totals.pending)}`} tone={data.totals.pending > 0 ? 'bad' : 'good'} /><Stat label="TDS Payable ledger" value={`₹ ${inr(data.ledgerBalance)}`} sub="Should equal the pending amount" /></div>
+      <div className={`${card} p-3 flex flex-wrap items-end gap-2`}>
+        <label className="text-xs font-semibold">Financial year<input className={`${inputCls} mt-1 !w-28`} value={fy} onChange={(e) => setFy(e.target.value)} /></label>
+        <label className="text-xs font-semibold">Quarter<select className={`${inputCls} mt-1 !w-28`} value={quarter} onChange={(e) => setQuarter(e.target.value)}><option value="">All</option>{['Q1', 'Q2', 'Q3', 'Q4'].map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label className="text-xs font-semibold">Deposit status<select className={`${inputCls} mt-1 !w-36`} value={dep} onChange={(e) => setDep(e.target.value)}><option value="">All</option><option value="false">Pending</option><option value="true">Deposited</option></select></label>
+        <button className={btn} onClick={() => downloadCsv(`tds-register-${fy}.csv`, [['Entry', 'Date', 'Section', 'Party', 'PAN', 'Base', 'Rate', 'TDS', 'Quarter', 'Deposited', 'Challan'], ...rows.map((r) => [r.entryNo, r.date, r.section, r.party, r.pan, r.base, r.rate, r.tds, r.quarter, r.deposited ? 'Yes' : 'No', r.challan])])}><Download className="w-3.5 h-3.5" /> CSV</button>
+        <button className={btnPrimary} disabled={!sel.length} onClick={() => setPay(true)}><Landmark className="w-3.5 h-3.5" /> Deposit selected ₹ {inr(selAmt)}</button>
       </div>
+      <DataTable rows={rows} empty="No TDS deducted in this period. TDS is withheld on the Supplier Payments, Expenses and Partner transactions screens." footer={{ base: rows.reduce((a, r) => a + r.base, 0), tds: data.totals.tds }}
+        cols={[{ key: 'sel', label: '', render: (r) => (r.deposited ? null : <input type="checkbox" checked={sel.includes(r.id)} onChange={(e) => setSel((p) => (e.target.checked ? [...p, r.id] : p.filter((x) => x !== r.id)))} aria-label={`Select ${r.entryNo}`} />) },
+          { key: 'entryNo', label: 'Entry' }, { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) }, { key: 'section', label: 'Section' }, { key: 'party', label: 'Party' }, { key: 'pan', label: 'PAN' },
+          { key: 'base', label: 'Base amount', money: true }, { key: 'rate', label: 'Rate %', right: true }, { key: 'tds', label: 'TDS', money: true }, { key: 'quarter', label: 'Qtr' },
+          { key: 'deposited', label: 'Challan', render: (r) => (r.deposited ? `${r.challan}` : <span className="text-rose-600 font-bold">Pending</span>) }]} />
+      {pay && <FormModal title="Deposit TDS (challan 281)" onClose={() => setPay(false)} onSubmit={deposit} submitLabel="Post deposit" initial={{ challanDate: today() }}
+        fields={[{ key: 'challanNo', label: 'Challan serial / CIN', required: true }, { key: 'challanDate', label: 'Challan date', type: 'date', required: true }, { key: 'bankName', label: 'Bank paid from' }]} />}
+    </div>
+  );
+}
 
-      {/* TDS Section Rates Master */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        {tdsMasters.map((t) => (
-          <div key={t.id} className="bg-white p-4 rounded-xl border border-[color:var(--crm-border-default)] shadow-sm space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-mono font-bold text-violet-600">Section {t.sectionCode}</span>
-              <span className="px-2 py-0.5 rounded bg-violet-100 text-violet-700 text-[10px] font-bold font-mono">{t.rate}% Rate</span>
-            </div>
-            <h3 className="text-xs font-bold text-[color:var(--crm-text-primary)] truncate">{t.description}</h3>
-            <div className="text-[11px] text-[color:var(--crm-text-secondary)]">Threshold Limit: ₹{t.thresholdLimit?.toLocaleString('en-IN')}</div>
-          </div>
-        ))}
+function Calc() {
+  const [v, setV] = useState<any>({ section: '194C', amount: '', partyPan: '', date: today() });
+  const [r, setR] = useState<any>(null);
+  const run = async () => { if (!(Number(v.amount) > 0)) return toast.error('Enter the payment amount.'); const x = await act(() => api.post('/tds-entries/calculate/', { section: v.section, amount: Number(v.amount), party_pan: v.partyPan, date: v.date })); if (x) setR(x); };
+  return (
+    <div className={`${card} p-4 space-y-3 max-w-2xl`}>
+      <h2 className="text-sm font-extrabold flex items-center gap-2"><Calculator className="w-4 h-4" /> TDS calculator</h2>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <label className="text-xs font-semibold"><span>Section</span><select className={`${inputCls} mt-1`} value={v.section} onChange={(e) => setV({ ...v, section: e.target.value })}>{SECTIONS.map((s) => <option key={s}>{s}</option>)}</select></label>
+        <label className="text-xs font-semibold"><span>Payment amount (₹)</span><input type="number" className={`${inputCls} mt-1`} value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} /></label>
+        <label className="text-xs font-semibold"><span>Party PAN</span><input className={`${inputCls} mt-1`} value={v.partyPan} onChange={(e) => setV({ ...v, partyPan: e.target.value.toUpperCase() })} placeholder="Leave empty if not available" /></label>
+        <label className="text-xs font-semibold"><span>Payment date</span><input type="date" className={`${inputCls} mt-1`} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} /></label>
       </div>
+      <button className={btnPrimary} onClick={run}>Calculate</button>
+      {r && <div className="grid grid-cols-3 gap-3"><Stat label="Rate applied" value={`${r.rate}%`} /><Stat label="TDS to deduct" value={`₹ ${inr(r.tds)}`} tone={r.applicable ? 'bad' : 'good'} /><Stat label="Net payable to party" value={`₹ ${inr(Number(v.amount) - r.tds)}`} />
+        {r.reason && <p className="col-span-3 text-xs text-slate-600">{r.reason}</p>}</div>}
+      <p className="text-[11px] text-slate-500">The payment screens use the same calculation. Rates come from the Rate Master and the thresholds are checked against what this party was already paid in the year.</p>
+    </div>
+  );
+}
 
-      {/* Table of Bills with TDS Deductions */}
-      <div className="bg-white rounded-2xl border border-[color:var(--crm-border-default)] shadow-sm overflow-hidden space-y-4 p-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <h2 className="text-sm font-bold text-[color:var(--crm-text-primary)]">Vendor Bills Subject to TDS Withholding</h2>
-          <div className="relative w-72 print:hidden">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--crm-text-secondary)]" />
-            <input
-              type="text"
-              placeholder="Search vendor, invoice or section..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-[color:var(--crm-bg-app)] border border-[color:var(--crm-border-default)] rounded-xl pl-9 pr-4 py-2 text-xs text-[color:var(--crm-text-primary)]"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto rounded-xl border border-[color:var(--crm-border-default)]">
-          <table className="w-full text-left text-xs text-[color:var(--crm-text-secondary)]">
-            <thead className="bg-[#F4F6FA]/80 text-[color:var(--crm-text-secondary)] uppercase font-semibold text-[10px] tracking-wider border-b border-[color:var(--crm-border-default)]">
-              <tr>
-                <th className="py-3.5 px-4">ERP Invoice</th>
-                <th className="py-3.5 px-4">Vendor Bill No</th>
-                <th className="py-3.5 px-4">Supplier Name</th>
-                <th className="py-3.5 px-4">TDS Section</th>
-                <th className="py-3.5 px-4 text-right">Taxable Base</th>
-                <th className="py-3.5 px-4 text-right">Rate</th>
-                <th className="py-3.5 px-4 text-right">TDS Deducted ₹</th>
-                <th className="py-3.5 px-4 text-center">Form 26Q Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[color:var(--crm-border-default)] font-mono">
-              {filteredBills.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-8 text-center text-xs text-[color:var(--crm-text-secondary)] font-sans">
-                    No vendor bills with TDS deductions recorded yet.
-                  </td>
-                </tr>
-              ) : (
-                filteredBills.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-amber-50/20 transition">
-                    <td className="py-3 px-4 font-bold text-indigo-600">{inv.invoiceNumber}</td>
-                    <td className="py-3 px-4 text-[color:var(--crm-text-primary)]">{inv.vendorInvoiceNumber || '-'}</td>
-                    <td className="py-3 px-4 font-sans font-semibold text-[color:var(--crm-text-primary)]">{inv.supplierName}</td>
-                    <td className="py-3 px-4 text-violet-600 font-sans">Sec {inv.tdsSection || '194C'}</td>
-                    <td className="py-3 px-4 text-right text-[color:var(--crm-text-secondary)]">₹{Number(inv.subTotal ?? inv.subtotal ?? inv.taxableAmount ?? 0).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 text-right text-[color:var(--crm-text-secondary)]">{inv.tdsRate ?? 2}%</td>
-                    <td className="py-3 px-4 text-right font-bold text-violet-600">₹{Number(inv.tdsAmount ?? inv.tdsDeducted ?? 0).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 text-center font-sans">
-                      <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-700 font-semibold">Included in 26Q</span>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+function Quarterly() {
+  const [fy, setFy] = useState(fyOf());
+  const [qtr, setQtr] = useState('Q3');
+  const { data, loading, error, reload } = useLoad(() => api.get(`/finance-reports/tds-quarterly/?fy=${fy}&quarter=${qtr}`), [fy, qtr]);
+  return (
+    <div className="space-y-3">
+      <div className={`${card} p-3 flex flex-wrap items-end gap-2`}>
+        <label className="text-xs font-semibold">Financial year<input className={`${inputCls} mt-1 !w-28`} value={fy} onChange={(e) => setFy(e.target.value)} /></label>
+        <label className="text-xs font-semibold">Quarter<select className={`${inputCls} mt-1 !w-28`} value={qtr} onChange={(e) => setQtr(e.target.value)}>{['Q1', 'Q2', 'Q3', 'Q4'].map((x) => <option key={x}>{x}</option>)}</select></label>
+        {data && <button className={btn} onClick={() => downloadCsv(`tds-26Q-${fy}-${qtr}.csv`, [['Section', 'Party', 'PAN', 'Amount paid', 'TDS', 'Deposited'], ...data.rows.map((r: any) => [r.section, r.party, r.pan, r.base, r.tds, r.deposited])])}><Download className="w-3.5 h-3.5" /> CSV</button>}
       </div>
-
-      {/* Challan 281 Deposit History */}
-      {paidChallans.length > 0 && (
-        <div className="bg-white rounded-2xl border border-[color:var(--crm-border-default)] shadow-sm overflow-hidden p-5 space-y-4">
-          <h2 className="text-sm font-bold text-[color:var(--crm-text-primary)]">Challan ITNS-281 Government Payment Register</h2>
-          <div className="overflow-x-auto rounded-xl border border-[color:var(--crm-border-default)]">
-            <table className="w-full text-left text-xs text-[color:var(--crm-text-secondary)]">
-              <thead className="bg-[#F4F6FA]/80 text-[color:var(--crm-text-secondary)] uppercase font-semibold text-[10px] tracking-wider border-b border-[color:var(--crm-border-default)]">
-                <tr>
-                  <th className="py-3 px-4">Challan No</th>
-                  <th className="py-3 px-4">BSR Code</th>
-                  <th className="py-3 px-4">Debit Bank</th>
-                  <th className="py-3 px-4">Deposit Date</th>
-                  <th className="py-3 px-4 text-right">Amount Deposited ₹</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[color:var(--crm-border-default)] font-mono">
-                {paidChallans.map((c) => (
-                  <tr key={c.id}>
-                    <td className="py-3 px-4 font-bold text-emerald-600">{c.challanNo}</td>
-                    <td className="py-3 px-4 text-[color:var(--crm-text-secondary)]">{c.bsrCode}</td>
-                    <td className="py-3 px-4 font-sans text-[color:var(--crm-text-primary)]">{c.bankName}</td>
-                    <td className="py-3 px-4 text-[color:var(--crm-text-secondary)]">{c.date}</td>
-                    <td className="py-3 px-4 text-right font-bold text-[color:var(--crm-text-primary)]">₹{Number(c.amount).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 text-center font-sans">
-                      <span className="px-2 py-0.5 rounded text-[10px] bg-emerald-100 text-emerald-800 font-semibold">CIN Verified</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-      </div>
-
-      {/* Challan 281 Payment Modal */}
-      {isChallanModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-2xl border border-[color:var(--crm-border-default)] w-full max-w-md shadow-2xl p-6 space-y-5 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-[color:var(--crm-border-default)]">
-              <div className="flex items-center gap-2">
-                <Landmark className="w-5 h-5 text-violet-600" />
-                <h3 className="text-base font-bold text-[color:var(--crm-text-primary)]">Pay TDS via Challan 281</h3>
-              </div>
-              <button onClick={() => setIsChallanModalOpen(false)} className="text-[color:var(--crm-text-secondary)] hover:text-[color:var(--crm-text-primary)] p-1 rounded-lg">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handlePayChallan} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[color:var(--crm-text-secondary)] mb-1">Select Bank Account to Debit</label>
-                <select
-                  value={selectedBankId}
-                  onChange={(e) => setSelectedBankId(e.target.value)}
-                  className="w-full bg-[color:var(--crm-bg-app)] border border-[color:var(--crm-border-default)] rounded-xl px-3 py-2 text-xs text-[color:var(--crm-text-primary)] focus:outline-none"
-                >
-                  {bankAccounts.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.bankName} ({b.accountNumber}) - Bal: ₹{Number(b.currentBalance || 0).toLocaleString('en-IN')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[color:var(--crm-text-secondary)] mb-1">7-Digit BSR Code</label>
-                  <input
-                    type="text"
-                    required
-                    value={bsrCode}
-                    onChange={(e) => setBsrCode(e.target.value)}
-                    className="w-full bg-[color:var(--crm-bg-app)] border border-[color:var(--crm-border-default)] rounded-xl px-3 py-2 text-xs font-mono text-[color:var(--crm-text-primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[color:var(--crm-text-secondary)] mb-1">Challan Serial No</label>
-                  <input
-                    type="text"
-                    required
-                    value={challanNo}
-                    onChange={(e) => setChallanNo(e.target.value)}
-                    className="w-full bg-[color:var(--crm-bg-app)] border border-[color:var(--crm-border-default)] rounded-xl px-3 py-2 text-xs font-mono text-[color:var(--crm-text-primary)]"
-                  />
-                </div>
-              </div>
-
-              <div className="p-4 bg-violet-50 rounded-xl border border-violet-100 space-y-1">
-                <div className="text-xs text-violet-700 font-medium">TDS Deposit Amount:</div>
-                <div className="text-2xl font-bold font-mono text-violet-900">₹{pendingTdsDeposit.toLocaleString('en-IN')}</div>
-                <div className="text-[11px] text-violet-600">Major Head: 0021 (Companies) / Minor Head: 200 (TDS Regular)</div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsChallanModalOpen(false)}
-                  className="px-4 py-2 text-xs font-medium text-[color:var(--crm-text-secondary)] hover:bg-slate-100 rounded-xl transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-violet-600 hover:bg-violet-700 rounded-xl transition shadow-sm"
-                >
-                  Confirm & Debit Bank
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {loading ? <Loading /> : error ? <ErrorBox msg={error} retry={reload} /> : (
+        <>
+          <DataTable rows={data.rows.map((r: any, i: number) => ({ id: i, ...r }))} empty="No deductions in this quarter." footer={data.totals}
+            cols={[{ key: 'section', label: 'Section' }, { key: 'party', label: 'Deductee' }, { key: 'pan', label: 'PAN' }, { key: 'base', label: 'Amount paid / credited', money: true }, { key: 'tds', label: 'TDS deducted', money: true }, { key: 'deposited', label: 'TDS deposited', money: true }]} />
+          <p className="text-[11px] text-slate-500">{data.form16a}</p>
+        </>
       )}
     </div>
   );
