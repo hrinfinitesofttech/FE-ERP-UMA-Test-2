@@ -211,6 +211,9 @@ export const PAGE_REGISTRY: ModuleDef[] = [
       { key: 'hr.advances', label: 'Employee Advances / Loans', href: '/hr/advances' },
       { key: 'hr.reimbursements', label: 'Reimbursements / Expenses', href: '/hr/reimbursements' },
       { key: 'hr.payslips', label: 'Payslips', href: '/hr/payslips' },
+      { key: 'hr.salary-register', label: 'Salary Register', href: '/hr/salary-register', readOnly: true },
+      { key: 'hr.letters', label: 'HR Letters', href: '/hr/letters' },
+      { key: 'hr.policies', label: 'Company Rules', href: '/hr/policies', readOnly: true },
     ],
   },
   {

@@ -39,6 +39,8 @@ export default function MyPayslipsPage() {
     ['Basic Salary', n(s, 'basicSalary', 'basic_salary')],
     ['HRA', s.hra],
     ['Allowances', s.allowances],
+    ['Washing Allowance', n(s, 'washingAllowance', 'washing_allowance')],
+    ['Bonus', n(s, 'bonus', 'bonus')],
     ['Overtime', n(s, 'overtimeAmount', 'overtime_amount')],
   ];
   const deductions = (s: any) => [
@@ -46,7 +48,10 @@ export default function MyPayslipsPage() {
     ['ESI', n(s, 'esiDeduction', 'esi_deduction')],
     ['Professional Tax', n(s, 'ptDeduction', 'pt_deduction')],
     ['TDS', n(s, 'tdsDeduction', 'tds_deduction')],
-    ['Loan / Advance Recovery', n(s, 'loanAdvanceRecovery', 'loan_advance_recovery')],
+    ['Advance', n(s, 'advanceRecovery', 'advance_recovery')],
+    ['Due Loan', n(s, 'dueLoanRecovery', 'due_loan_recovery')],
+    ['Rasan', n(s, 'rasanRecovery', 'rasan_recovery')],
+    ['Loan / Advance Recovery', Math.max(0, n(s, 'loanAdvanceRecovery', 'loan_advance_recovery') - n(s, 'advanceRecovery', 'advance_recovery') - n(s, 'dueLoanRecovery', 'due_loan_recovery') - n(s, 'rasanRecovery', 'rasan_recovery'))],
     ['Other Deductions', n(s, 'otherDeductions', 'other_deductions')],
   ];
 
@@ -132,14 +137,14 @@ export default function MyPayslipsPage() {
               <div className="grid grid-cols-2 gap-5">
                 <div>
                   <div className="font-bold text-xs uppercase border-b border-slate-300 pb-1 mb-1.5">Earnings</div>
-                  {earnings(open).map(([l, v]) => (
+                  {earnings(open).filter(([l, v]) => l === 'Basic Salary' || Number(v) !== 0).map(([l, v]) => (
                     <div key={l as string} className="flex justify-between py-0.5 text-xs"><span>{l}</span><span className="font-mono">{inr(v)}</span></div>
                   ))}
                   <div className="flex justify-between border-t border-slate-300 mt-1.5 pt-1 font-bold text-xs"><span>Gross Earnings</span><span className="font-mono">{inr(n(open, 'grossEarnings', 'gross_earnings'))}</span></div>
                 </div>
                 <div>
                   <div className="font-bold text-xs uppercase border-b border-slate-300 pb-1 mb-1.5">Deductions</div>
-                  {deductions(open).map(([l, v]) => (
+                  {deductions(open).filter(([, v]) => Number(v) !== 0).map(([l, v]) => (
                     <div key={l as string} className="flex justify-between py-0.5 text-xs"><span>{l}</span><span className="font-mono">{inr(v)}</span></div>
                   ))}
                   <div className="flex justify-between border-t border-slate-300 mt-1.5 pt-1 font-bold text-xs"><span>Total Deductions</span><span className="font-mono">{inr(n(open, 'totalDeductions', 'total_deductions'))}</span></div>

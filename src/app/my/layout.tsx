@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Clock, FileCheck2, Fingerprint, Timer, CalendarDays, Banknote, LayoutDashboard } from 'lucide-react';
+import { Clock, FileCheck2, Fingerprint, Timer, CalendarDays, Banknote, LayoutDashboard, ScrollText } from 'lucide-react';
 import { useERP } from '@/context/ERPContext';
 import { cn } from '@/lib/utils';
 
@@ -15,6 +15,7 @@ const TABS = [
   { href: '/my/overtime', label: 'Overtime', Icon: Timer },
   { href: '/my/holidays', label: 'Holidays', Icon: CalendarDays },
   { href: '/my/payslips', label: 'Salary Slips', Icon: Banknote },
+  { href: '/my/rules', label: 'Company Rules', Icon: ScrollText },
 ];
 
 export default function MyWorkspaceLayout({ children }: { children: React.ReactNode }) {

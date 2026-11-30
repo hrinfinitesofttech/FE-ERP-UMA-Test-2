@@ -75,8 +75,8 @@ export default function MonthlyPayrollPage() {
   const negative = rows.filter((r) => n(r.netSalary) < 0).length;
 
   const registerCsv = () => downloadCsv(`payroll-register-${period}.csv`, [
-    ['Employee ID', 'Name', 'Department', 'Calendar days', 'Paid days', 'LOP days', 'OT hours', 'Basic', 'HRA', 'Allowances', 'Overtime', 'Other earnings', 'Gross', 'PF', 'ESI', 'PT', 'TDS', 'Loan EMI', 'Other deductions', 'Total deductions', 'Reimbursement', 'Net pay', 'Employer PF', 'Employer ESI', 'CTC', 'Status'],
-    ...rows.map((r) => [r.employeeId, r.employeeName, r.department, r.calendarDays, r.paidDays, r.lossOfPayDays, r.overtimeHours, r.basicSalary, r.hra, r.allowances, r.overtimeAmount, r.otherEarnings, r.grossEarnings, r.pfDeduction, r.esiDeduction, r.ptDeduction, r.tdsDeduction, r.loanAdvanceRecovery, r.otherDeductions, r.totalDeductions, r.reimbursementAmount, r.netSalary, r.employerPf, r.employerEsi, r.totalCtc, r.status]),
+    ['Employee ID', 'Name', 'Department', 'Calendar days', 'Paid days', 'LOP days', 'OT hours', 'Basic', 'HRA', 'Allowances', 'Washing', 'Bonus', 'Overtime', 'Other earnings', 'Gross', 'PF', 'ESI', 'PT', 'TDS', 'Advance', 'Due loan', 'Rasan', 'Loan EMI (other)', 'Other deductions', 'Total deductions', 'Reimbursement', 'Net pay', 'Employer PF', 'Employer ESI', 'CTC', 'Status'],
+    ...rows.map((r) => [r.employeeId, r.employeeName, r.department, r.calendarDays, r.paidDays, r.lossOfPayDays, r.overtimeHours, r.basicSalary, r.hra, r.allowances, r.washingAllowance, r.bonus, r.overtimeAmount, r.otherEarnings, r.grossEarnings, r.pfDeduction, r.esiDeduction, r.ptDeduction, r.tdsDeduction, r.advanceRecovery, r.dueLoanRecovery, r.rasanRecovery, n(r.loanAdvanceRecovery) - n(r.advanceRecovery) - n(r.dueLoanRecovery) - n(r.rasanRecovery), r.otherDeductions, r.totalDeductions, r.reimbursementAmount, r.netSalary, r.employerPf, r.employerEsi, r.totalCtc, r.status]),
   ]);
   const dl = async (path: string, name: string) => { try { await downloadFile(path, name); } catch (e) { toast.error(errorText(e)); } };
 
@@ -253,12 +253,14 @@ function BreakdownModal({ r, onClose }: { r: any; onClose: () => void }) {
         <div><h4 className="font-bold mb-1 text-emerald-800">Earnings</h4>
           <Row l="Basic" v={r.basicSalary} /><Row l="HRA" v={r.hra} /><Row l="Conveyance" v={r.conveyanceAllowance} /><Row l="Medical" v={r.medicalAllowance} /><Row l="Special" v={r.specialAllowance} />
           {!n(r.conveyanceAllowance) && !n(r.medicalAllowance) && !n(r.specialAllowance) && <Row l="Allowances" v={r.allowances} />}
+          {n(r.washingAllowance) > 0 && <Row l="Washing" v={r.washingAllowance} />}{n(r.bonus) > 0 && <Row l="Bonus" v={r.bonus} />}
           <Row l="Overtime" v={r.overtimeAmount} /><Row l="Other earnings" v={r.otherEarnings} />
           <div className="flex justify-between py-1.5 font-bold"><span>Gross</span><span className="font-mono">{money(r.grossEarnings, false)}</span></div>
           <Row l="Reimbursements (not taxable)" v={r.reimbursementAmount} /></div>
         <div><h4 className="font-bold mb-1 text-rose-800">Deductions</h4>
           <Row l="Provident Fund" v={r.pfDeduction} neg /><Row l="ESI" v={r.esiDeduction} neg /><Row l="Professional Tax" v={r.ptDeduction} neg /><Row l="TDS" v={r.tdsDeduction} neg />
-          <Row l="Loan / advance EMI" v={r.loanAdvanceRecovery} neg /><Row l="Other deductions" v={r.otherDeductions} neg />
+          {n(r.advanceRecovery) > 0 && <Row l="Advance" v={r.advanceRecovery} neg />}{n(r.dueLoanRecovery) > 0 && <Row l="Due loan" v={r.dueLoanRecovery} neg />}{n(r.rasanRecovery) > 0 && <Row l="Rasan" v={r.rasanRecovery} neg />}
+          {n(r.loanAdvanceRecovery) - n(r.advanceRecovery) - n(r.dueLoanRecovery) - n(r.rasanRecovery) > 0 && <Row l="Loan / advance EMI" v={n(r.loanAdvanceRecovery) - n(r.advanceRecovery) - n(r.dueLoanRecovery) - n(r.rasanRecovery)} neg />}<Row l="Other deductions" v={r.otherDeductions} neg />
           <div className="flex justify-between py-1.5 font-bold"><span>Total</span><span className="font-mono">{money(r.totalDeductions, false)}</span></div>
           <div className="flex justify-between py-2 mt-1 rounded-lg bg-emerald-50 px-2 font-extrabold text-emerald-800"><span>NET PAY</span><span className="font-mono">₹ {money(r.netSalary, false)}</span></div></div>
       </div>

@@ -724,7 +724,7 @@ function EmployeeMasterContent() {
                   const dateStr = `${attYear}-${attMonth}-${String(dayNum).padStart(2, '0')}`;
                   const dateObj = new Date(Number(attYear), Number(attMonth) - 1, dayNum);
                   const dayName = sampleDays[dateObj.getDay()];
-                  const isSunday = dayName === 'Sun';
+                  const isSunday = dayName === 'Thu'; // company weekly off is Thursday
 
                   if (isSunday) {
                     return {

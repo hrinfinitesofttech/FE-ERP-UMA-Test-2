@@ -5,6 +5,7 @@ import api from '@/lib/apiClient';
 import { Badge, Card, CardHeader, Empty, MONTH_NAMES, Notice, asList, errMsg, fmtDate, inputCls } from '@/components/my/ui';
 
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const WEEKLY_OFF_INDEX = 3; // Thursday (Monday-first grid) - company rule
 
 function MonthGrid({ year, month, holidays }: { year: number; month: number; holidays: Map<string, any> }) {
   const first = new Date(year, month, 1);
@@ -18,13 +19,13 @@ function MonthGrid({ year, month, holidays }: { year: number; month: number; hol
       <div className="text-xs font-bold mb-2 text-[color:var(--crm-text-primary)]">{MONTH_NAMES[month]}</div>
       <div className="grid grid-cols-7 gap-y-1 text-center text-[10.5px]">
         {DOW.map((d, i) => (
-          <div key={i} className={`font-semibold ${i === 6 ? 'text-red-400' : 'text-[color:var(--crm-text-tertiary)]'}`}>{d}</div>
+          <div key={i} className={`font-semibold ${i === WEEKLY_OFF_INDEX ? 'text-red-400' : 'text-[color:var(--crm-text-tertiary)]'}`}>{d}</div>
         ))}
         {cells.map((d, i) => {
           if (d === null) return <div key={`e${i}`} />;
           const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
           const h = holidays.get(iso);
-          const sunday = (lead + d - 1) % 7 === 6;
+          const sunday = (lead + d - 1) % 7 === WEEKLY_OFF_INDEX;
           const isToday = iso === todayIso;
           return (
             <div

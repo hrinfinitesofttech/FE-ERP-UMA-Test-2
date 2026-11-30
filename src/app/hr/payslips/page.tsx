@@ -47,10 +47,14 @@ export default function PayslipsPage() {
     ...(n(rec.conveyanceAllowance) || n(rec.medicalAllowance) || n(rec.specialAllowance)
       ? ([['Conveyance Allowance', rec.conveyanceAllowance], ['Medical Allowance', rec.medicalAllowance], ['Special Allowance', rec.specialAllowance]] as [string, any][])
       : ([['Special & Other Allowances', rec.allowances]] as [string, any][])),
+    ['Washing Allowance', rec.washingAllowance], ['Bonus', rec.bonus],
     ['Overtime', rec.overtimeAmount], ['Other Earnings', rec.otherEarnings], ['Reimbursements', rec.reimbursementAmount],
   ].filter(([l, v], i) => i === 0 || n(v) !== 0) as [string, any][] : [];
   const ded: [string, any][] = rec ? ([['Provident Fund (Employee)', rec.pfDeduction], ['ESI (Employee)', rec.esiDeduction], ['Professional Tax', rec.ptDeduction], ['Income Tax (TDS)', rec.tdsDeduction],
-    ['Loan / Advance Recovery', rec.loanAdvanceRecovery], ['Other Deductions', rec.otherDeductions]] as [string, any][]).filter(([, v]) => n(v) !== 0) : [];
+    ...(n(rec.advanceRecovery) || n(rec.rasanRecovery) || n(rec.dueLoanRecovery)
+      ? [['Advance', rec.advanceRecovery], ['Due Loan', rec.dueLoanRecovery], ['Rasan', rec.rasanRecovery]]
+      : [['Loan / Advance Recovery', rec.loanAdvanceRecovery]]),
+    ['Other Deductions', rec.otherDeductions]] as [string, any][]).filter(([, v]) => n(v) !== 0) : [];
   const totalEarn = rec ? n(rec.grossEarnings) + n(rec.reimbursementAmount) : 0;
   const addr = [company?.address, company?.city, company?.state, company?.pincode].filter(Boolean).join(', ');
 

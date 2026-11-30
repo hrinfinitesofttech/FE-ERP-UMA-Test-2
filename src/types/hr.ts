@@ -176,7 +176,7 @@ export interface ShiftMaster {
   lateRule: string;
   earlyCheckoutRule: string;
   overtimeRule: string;
-  weeklyOff: 'Sunday' | 'Saturday & Sunday' | 'Rotating';
+  weeklyOff: 'Thursday' | 'Sunday' | 'Saturday & Sunday' | 'Rotating';
   status: 'Active' | 'Inactive';
 }
 
@@ -369,6 +369,8 @@ export interface SalaryStructure {
   conveyanceAllowance: number;
   medicalAllowance: number;
   specialAllowance: number;
+  washingAllowance?: number;
+  bonus?: number;
   grossSalary: number;
   employeePF: number;
   employeeESI: number;
@@ -406,6 +408,12 @@ export interface PayrollRecord {
   ptDeduction: number;
   tdsDeduction: number;
   loanAdvanceRecovery: number;
+  advanceRecovery?: number;
+  dueLoanRecovery?: number;
+  rasanRecovery?: number;
+  washingAllowance?: number;
+  bonus?: number;
+  workHours?: number;
   otherDeductions: number;
   totalDeductions: number;
   netSalary: number;

@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { ShiftMaster } from '../../../types/hr';
 
-const WEEKLY_OFF_DAYS: ('Sunday' | 'Saturday & Sunday' | 'Rotating')[] = [
+const WEEKLY_OFF_DAYS: ('Thursday' | 'Sunday' | 'Saturday & Sunday' | 'Rotating')[] = [
+  'Thursday',
   'Sunday',
   'Saturday & Sunday',
   'Rotating',
@@ -52,7 +53,7 @@ export default function ShiftManagementPage() {
     lateRule: 'Half-day deduction after 3 late marks in a month',
     earlyCheckoutRule: 'Gate pass approval required from Department Head',
     overtimeRule: '1.5x hourly rate after 8.5 working hours',
-    weeklyOff: 'Sunday' as ShiftMaster['weeklyOff'],
+    weeklyOff: 'Thursday' as ShiftMaster['weeklyOff'],
     status: 'Active' as ShiftMaster['status'],
   };
 
@@ -196,7 +197,7 @@ export default function ShiftManagementPage() {
       lateRule: shift.lateRule || initialFormState.lateRule,
       earlyCheckoutRule: shift.earlyCheckoutRule || initialFormState.earlyCheckoutRule,
       overtimeRule: shift.overtimeRule || initialFormState.overtimeRule,
-      weeklyOff: (shift.weeklyOff as ShiftMaster['weeklyOff']) || 'Sunday',
+      weeklyOff: (shift.weeklyOff as ShiftMaster['weeklyOff']) || 'Thursday',
       status: (shift.status as ShiftMaster['status']) || 'Active',
     });
     setFormErrors({});
@@ -430,7 +431,7 @@ export default function ShiftManagementPage() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[color:var(--crm-text-secondary)]">Weekly Off:</span>
-                  <span className="font-bold text-sky-700">{shift.weeklyOff || 'Sunday'}</span>
+                  <span className="font-bold text-sky-700">{shift.weeklyOff || 'Thursday'}</span>
                 </div>
               </div>
 

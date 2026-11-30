@@ -374,6 +374,7 @@ export function Sidebar() {
               { href: '/my/overtime', label: 'Overtime', Icon: Timer },
               { href: '/my/holidays', label: 'Holiday Calendar', Icon: CalendarDays },
               { href: '/my/payslips', label: 'Salary Slips', Icon: Banknote },
+              { href: '/my/rules', label: 'Company Rules', Icon: FileText },
             ].map(({ href, label, Icon }) => (
               <Link key={href} href={href} className={subNavItemClass(href)}>
                 <Icon className="w-3.5 h-3.5 flex-shrink-0 text-crm-brand-700" />
@@ -1559,6 +1560,24 @@ export function Sidebar() {
 <Link href="/hr/payslips" className={subNavItemClass('/hr/payslips')}>
                 <FileText className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
                 {!sidebarCollapsed && <span>29. Payslips</span>}
+              </Link>
+)}
+              {pageVisible('/hr/salary-register') && (
+<Link href="/hr/salary-register" className={subNavItemClass('/hr/salary-register')}>
+                <FileText className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>30. Salary Register</span>}
+              </Link>
+)}
+              {pageVisible('/hr/letters') && (
+<Link href="/hr/letters" className={subNavItemClass('/hr/letters')}>
+                <FileText className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>31. HR Letters</span>}
+              </Link>
+)}
+              {pageVisible('/hr/policies') && (
+<Link href="/hr/policies" className={subNavItemClass('/hr/policies')}>
+                <FileText className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>32. Company Rules</span>}
               </Link>
 )}
 

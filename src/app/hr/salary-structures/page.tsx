@@ -10,13 +10,13 @@ import {
 
 type Row = {
   employeeId: string; employeeName: string; department: string; designation: string; joiningDate: string;
-  basicSalary: string; hra: string; conveyanceAllowance: string; medicalAllowance: string; specialAllowance: string; tdsMonthly: string;
+  basicSalary: string; hra: string; conveyanceAllowance: string; medicalAllowance: string; specialAllowance: string; washingAllowance: string; bonus: string; tdsMonthly: string;
   pfApplicable: boolean; esiApplicable: boolean; ptApplicable: boolean; overtimeEligible: boolean;
   uanNumber: string; esiNumber: string; panNumber: string; effectiveFrom: string;
   hasStructure: boolean; netSalary: number; grossSaved: number; bankOk: boolean;
 };
 
-const NUM = ['basicSalary', 'hra', 'conveyanceAllowance', 'medicalAllowance', 'specialAllowance', 'tdsMonthly'] as const;
+const NUM = ['basicSalary', 'hra', 'conveyanceAllowance', 'medicalAllowance', 'specialAllowance', 'washingAllowance', 'bonus', 'tdsMonthly'] as const;
 const s = (v: any) => (v === null || v === undefined ? '' : String(Number(v) === 0 ? '0' : v));
 
 const toRow = (e: any): Row => {
@@ -24,14 +24,14 @@ const toRow = (e: any): Row => {
   return {
     employeeId: e.employeeId, employeeName: e.employeeName, department: e.department || '', designation: e.designation || '', joiningDate: e.joiningDate || '',
     basicSalary: s(st?.basicSalary ?? 0), hra: s(st?.hra ?? 0), conveyanceAllowance: s(st?.conveyanceAllowance ?? 0), medicalAllowance: s(st?.medicalAllowance ?? 0),
-    specialAllowance: s(st?.specialAllowance ?? 0), tdsMonthly: s(st?.tdsMonthly ?? 0),
+    specialAllowance: s(st?.specialAllowance ?? 0), washingAllowance: s(st?.washingAllowance ?? 0), bonus: s(st?.bonus ?? 0), tdsMonthly: s(st?.tdsMonthly ?? 0),
     pfApplicable: st?.pfApplicable ?? true, esiApplicable: st?.esiApplicable ?? true, ptApplicable: st?.ptApplicable ?? true, overtimeEligible: st?.overtimeEligible ?? true,
     uanNumber: st?.uanNumber || '', esiNumber: st?.esiNumber || '', panNumber: st?.panNumber || '',
     effectiveFrom: st?.effectiveFrom || `${new Date().getFullYear()}-04-01`,
     hasStructure: !!st, netSalary: Number(st?.netSalary || 0), grossSaved: Number(st?.grossSalary || 0), bankOk: !!e.bankAccountNo,
   };
 };
-const gross = (r: Row) => NUM.slice(0, 5).reduce((a, k) => a + (Number(r[k]) || 0), 0);
+const gross = (r: Row) => NUM.slice(0, 7).reduce((a, k) => a + (Number(r[k]) || 0), 0);
 
 export default function SalaryStructuresPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -83,7 +83,8 @@ export default function SalaryStructuresPage() {
   const payloadOf = (r: Row) => ({
     employeeId: r.employeeId, employeeName: r.employeeName, structureName: 'Monthly Salary', effectiveFrom: r.effectiveFrom, status: 'Active',
     basicSalary: Number(r.basicSalary) || 0, hra: Number(r.hra) || 0, conveyanceAllowance: Number(r.conveyanceAllowance) || 0,
-    medicalAllowance: Number(r.medicalAllowance) || 0, specialAllowance: Number(r.specialAllowance) || 0, tdsMonthly: Number(r.tdsMonthly) || 0,
+    medicalAllowance: Number(r.medicalAllowance) || 0, specialAllowance: Number(r.specialAllowance) || 0, washingAllowance: Number(r.washingAllowance) || 0,
+    bonus: Number(r.bonus) || 0, tdsMonthly: Number(r.tdsMonthly) || 0,
     pfApplicable: r.pfApplicable, esiApplicable: r.esiApplicable, ptApplicable: r.ptApplicable, overtimeEligible: r.overtimeEligible,
     uanNumber: r.uanNumber.trim(), esiNumber: r.esiNumber.trim(), panNumber: r.panNumber.trim().toUpperCase(),
   });
@@ -103,9 +104,9 @@ export default function SalaryStructuresPage() {
     } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); }
   };
 
-  const HEAD = ['Employee ID', 'Employee Name', 'Department', 'Basic', 'HRA', 'Conveyance', 'Medical', 'Special', 'TDS (monthly)', 'PF', 'ESI', 'PT', 'OT eligible', 'UAN', 'ESI No', 'PAN', 'Effective from'];
+  const HEAD = ['Employee ID', 'Employee Name', 'Department', 'Basic', 'HRA', 'Conveyance', 'Medical', 'Special', 'Washing', 'Bonus', 'TDS (monthly)', 'PF', 'ESI', 'PT', 'OT eligible', 'UAN', 'ESI No', 'PAN', 'Effective from'];
   const yn = (b: boolean) => (b ? 'Yes' : 'No');
-  const exportCsv = () => downloadCsv('salary-structures.csv', [HEAD, ...(rows || []).map((r) => [r.employeeId, r.employeeName, r.department, r.basicSalary, r.hra, r.conveyanceAllowance, r.medicalAllowance, r.specialAllowance, r.tdsMonthly, yn(r.pfApplicable), yn(r.esiApplicable), yn(r.ptApplicable), yn(r.overtimeEligible), r.uanNumber, r.esiNumber, r.panNumber, r.effectiveFrom])]);
+  const exportCsv = () => downloadCsv('salary-structures.csv', [HEAD, ...(rows || []).map((r) => [r.employeeId, r.employeeName, r.department, r.basicSalary, r.hra, r.conveyanceAllowance, r.medicalAllowance, r.specialAllowance, r.washingAllowance, r.bonus, r.tdsMonthly, yn(r.pfApplicable), yn(r.esiApplicable), yn(r.ptApplicable), yn(r.overtimeEligible), r.uanNumber, r.esiNumber, r.panNumber, r.effectiveFrom])]);
 
   const importCsv = async (f: File) => {
     const text = (await f.text()).replace(/^﻿/, '');
@@ -125,7 +126,7 @@ export default function SalaryStructuresPage() {
       const cur = byId.get(id)!;
       next.set(id, {
         basicSalary: g('Basic') ?? cur.basicSalary, hra: g('HRA') ?? cur.hra, conveyanceAllowance: g('Conveyance') ?? cur.conveyanceAllowance,
-        medicalAllowance: g('Medical') ?? cur.medicalAllowance, specialAllowance: g('Special') ?? cur.specialAllowance, tdsMonthly: g('TDS (monthly)') ?? cur.tdsMonthly,
+        medicalAllowance: g('Medical') ?? cur.medicalAllowance, specialAllowance: g('Special') ?? cur.specialAllowance, washingAllowance: g('Washing') ?? cur.washingAllowance, bonus: g('Bonus') ?? cur.bonus, tdsMonthly: g('TDS (monthly)') ?? cur.tdsMonthly,
         pfApplicable: flag('PF', cur.pfApplicable), esiApplicable: flag('ESI', cur.esiApplicable), ptApplicable: flag('PT', cur.ptApplicable), overtimeEligible: flag('OT eligible', cur.overtimeEligible),
         uanNumber: g('UAN') ?? cur.uanNumber, esiNumber: g('ESI No') ?? cur.esiNumber, panNumber: g('PAN') ?? cur.panNumber, effectiveFrom: g('Effective from') || cur.effectiveFrom,
       });
@@ -189,7 +190,7 @@ export default function SalaryStructuresPage() {
                 <tr>
                   <th className={`${thCls} sticky left-0 bg-slate-50 z-10 min-w-[200px]`}>Employee</th>
                   <th className={thCls}>Gross → split</th>
-                  {['Basic', 'HRA', 'Conveyance', 'Medical', 'Special'].map((h) => <th key={h} className={`${thCls} text-right`}>{h}</th>)}
+                  {['Basic', 'HRA', 'Conveyance', 'Medical', 'Special', 'Washing', 'Bonus'].map((h) => <th key={h} className={`${thCls} text-right`}>{h}</th>)}
                   <th className={`${thCls} text-right`}>Gross</th>
                   <th className={`${thCls} text-right`}>TDS</th>
                   {['PF', 'ESI', 'PT', 'OT'].map((h) => <th key={h} className={`${thCls} text-center`}>{h}</th>)}
@@ -198,7 +199,7 @@ export default function SalaryStructuresPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[color:var(--crm-border-default)]">
-                {paged.slice.length === 0 ? <tr><td colSpan={16} className="py-12 text-center text-slate-400">No employees match.</td></tr> : paged.slice.map((r) => {
+                {paged.slice.length === 0 ? <tr><td colSpan={18} className="py-12 text-center text-slate-400">No employees match.</td></tr> : paged.slice.map((r) => {
                   const dirty = dirtyIds.includes(r.employeeId);
                   return (
                     <tr key={r.employeeId} className={dirty ? 'bg-amber-50/50' : !r.hasStructure ? 'bg-rose-50/30' : ''}>
@@ -212,7 +213,7 @@ export default function SalaryStructuresPage() {
                           className="w-20 text-right font-mono text-xs border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:border-amber-500" />
                         <button onClick={() => applySplit(r)} className="ml-1 p-1 rounded-lg hover:bg-slate-100 cursor-pointer" title="Split gross into components" aria-label="Split"><Wand2 className="w-3.5 h-3.5 text-amber-700" /></button>
                       </td>
-                      {NUM.slice(0, 5).map((k) => numCell(r, k))}
+                      {NUM.slice(0, 7).map((k) => numCell(r, k))}
                       <td className="px-3 text-right font-mono font-bold">{money(gross(r))}</td>
                       {numCell(r, 'tdsMonthly')}
                       {chk(r, 'pfApplicable')}{chk(r, 'esiApplicable')}{chk(r, 'ptApplicable')}{chk(r, 'overtimeEligible')}

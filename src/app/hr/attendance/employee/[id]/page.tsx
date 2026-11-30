@@ -609,7 +609,7 @@ export default function EmployeeAttendanceDetailPage() {
               <option value="LATE">Late Coming Only</option>
               <option value="Half Day">Half Day Only</option>
               <option value="On Leave">On Leave Only</option>
-              <option value="Weekly Off">Weekly Off (Sunday)</option>
+              <option value="Weekly Off">Weekly Off</option>
               <option value="Holiday">Holidays</option>
               <option value="MISSING">Missing IN/OUT Punches</option>
             </select>
@@ -684,7 +684,7 @@ export default function EmployeeAttendanceDetailPage() {
               {data.summary.weeklyOffDays + data.summary.leaveDays}
             </span>
             <span className="text-[11px] text-blue-600 font-medium">
-              {data.summary.weeklyOffDays} Sundays • {data.summary.leaveDays} Leaves
+              {data.summary.weeklyOffDays} weekly offs • {data.summary.leaveDays} Leaves
             </span>
           </div>
 
@@ -850,7 +850,7 @@ export default function EmployeeAttendanceDetailPage() {
                         </span>
                       </td>
                       <td className="py-3 px-4 text-slate-500 text-[11px]">
-                        {day.remarks || (isWeeklyOff ? 'Sunday' : '--')}
+                        {day.remarks || (isWeeklyOff ? 'Weekly Off' : '--')}
                         {day.isMissingPunch && (
                           <span className="text-rose-600 font-bold block text-[10px] mt-0.5">
                             ⚠️ Missing Checkout Punch
