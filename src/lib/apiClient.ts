@@ -66,7 +66,27 @@ async function getOrRefreshToken(): Promise<string | null> {
   return inflightAuthPromise;
 }
 
+/**
+ * A PATCH / PUT changes only the fields it sends. The normaliser below was written for creating records and also fills
+ * defaults (supplierName 'Supplier', supplierId '', a new document number, today's date ...). On an update those defaults
+ * overwrote real data or were rejected (e.g. approving a supplier quotation failed with "supplierId may not be blank").
+ * For updates we keep only what the caller sent plus snake_case / camelCase copies of those same values.
+ */
 function normalizePayload(endpoint: string, body: any, method = 'POST'): any {
+  const out = normalizePayloadAll(endpoint, body, method);
+  const m = (method || '').toUpperCase();
+  if ((m !== 'PATCH' && m !== 'PUT') || !body || typeof body !== 'object' || Array.isArray(body) || !out || typeof out !== 'object') return out;
+  const sentValues = Object.values(body).filter((v) => v !== '' && v !== null && v !== undefined);
+  const same = (a: any, b: any) => a === b || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b));
+  const kept: any = {};
+  for (const [k, v] of Object.entries(out)) {
+    if (k in body) kept[k] = v;                                    // a field the caller sent (possibly converted)
+    else if (sentValues.some((sv) => same(sv, v))) kept[k] = v;     // an alias copy of a sent field (supplierId -> supplier_id)
+  }
+  return kept;
+}
+
+function normalizePayloadAll(endpoint: string, body: any, method = 'POST'): any {
   if (!body || typeof body !== 'object') return body;
   if (Array.isArray(body)) return body;
   const d = { ...body };
@@ -75,7 +95,7 @@ function normalizePayload(endpoint: string, body: any, method = 'POST'): any {
   const isPatchOrPut = method === 'PATCH' || method === 'PUT';
 
   // Nesting module: payloads are already in the shape the API expects; do not inject fallback ids
-  if (ep.includes('/nesting/')) return d;
+  if (ep.includes('/nesting/') || ep.includes('/planning-records')) return d;
 
   // Master Tasks Normalization
   if (ep.includes('/master-tasks')) {
@@ -821,12 +841,93 @@ export async function request<T>(
   return fetchPromise;
 }
 
+
+
+/** Offline copy of a GET answer. Big lists (thousands of rows, MBs of JSON) are not copied: stringifying them blocks
+ *  the page for hundreds of ms and overflows the browser's 5 MB storage; the rest is written when the browser is idle. */
+function persistCache(cacheKey: string, entry: { data: any; timestamp: number }) {
+  if (typeof window === 'undefined') return;
+  if (Array.isArray(entry.data) && entry.data.length > 400) return;
+  const write = () => { try { localStorage.setItem(`UMA_CACHE_${cacheKey}`, JSON.stringify(entry)); } catch (_) {} };
+  const ric = (window as any).requestIdleCallback;
+  if (typeof ric === 'function') ric(write, { timeout: 3000 }); else setTimeout(write, 50);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// GET batching: a screen that needs 20-50 lists used to open that many connections (browsers allow ~6 at a time, so
+// on the live server they queued up one behind the other). GETs issued within a few milliseconds are now sent
+// together in ONE request to POST /batch/; each answer is the same JSON the single call would have returned.
+// Anything that fails inside a batch (or if the server has no /batch/) quietly falls back to the normal single call.
+// ---------------------------------------------------------------------------------------------------------------
+type BatchWaiter = { endpoint: string; resolve: (r: { ok: boolean; data?: any }) => void };
+let batchQueue: BatchWaiter[] = [];
+let batchTimer: ReturnType<typeof setTimeout> | null = null;
+let batchUnsupported = false;
+const BATCH_WINDOW_MS = 12;
+const BATCH_MAX = 30;
+const BATCH_SKIP = ['/auth/', '/batch/', '/export', '/download', '/pdf', '/print', '/zip', '/csv', '/health'];
+
+function batchGet(endpoint: string): Promise<{ ok: boolean; data?: any }> {
+  if (batchUnsupported || typeof window === 'undefined' || BATCH_SKIP.some((x) => endpoint.includes(x))) {
+    return Promise.resolve({ ok: false });
+  }
+  return new Promise((resolve) => {
+    batchQueue.push({ endpoint, resolve });
+    if (batchQueue.length >= BATCH_MAX) { flushBatch(); return; }
+    if (!batchTimer) batchTimer = setTimeout(flushBatch, BATCH_WINDOW_MS);
+  });
+}
+
+async function flushBatch() {
+  if (batchTimer) { clearTimeout(batchTimer); batchTimer = null; }
+  const jobs = batchQueue;
+  batchQueue = [];
+  if (jobs.length === 0) return;
+  if (jobs.length === 1) { jobs[0].resolve({ ok: false }); return; }   // nothing to share: normal call
+  try {
+    let token = localStorage.getItem('access_token');
+    if (!token && localStorage.getItem('refresh_token')) token = await getOrRefreshToken();
+    if (!token) throw new Error('no token');
+    const res = await fetch(`${API_BASE_URL}/batch/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ requests: jobs.map((j, i) => ({ id: String(i), path: j.endpoint.startsWith('/') ? j.endpoint : `/${j.endpoint}` })) }),
+    });
+    if (res.status === 404) batchUnsupported = true;
+    if (!res.ok) throw new Error(`batch ${res.status}`);
+    const out = await res.json();
+    jobs.forEach((j, i) => {
+      const part = out?.[String(i)];
+      if (part && part.status >= 200 && part.status < 300 && part.data !== undefined) j.resolve({ ok: true, data: part.data });
+      else j.resolve({ ok: false });
+    });
+  } catch {
+    jobs.forEach((j) => j.resolve({ ok: false }));
+  }
+}
+
 async function fetchNetworkRequest<T>(
   url: string,
   endpoint: string,
   options: RequestInit,
   cacheKey?: string
 ): Promise<T> {
+  // Plain GETs ride together in one /batch/ call (see above); on any problem fall through to the normal request.
+  const isPlainGet = (options.method || 'GET').toUpperCase() === 'GET' && !options.headers && !options.body;
+  if (isPlainGet) {
+    const hit = await batchGet(endpoint);
+    if (hit.ok) {
+      const json = hit.data;
+      const resultData: any = (json && typeof json === 'object' && Array.isArray(json.results)) ? json.results : json;
+      if (cacheKey && typeof window !== 'undefined') {
+        const entry: CacheEntry<T> = { data: resultData as T, timestamp: Date.now() };
+        memoryCache.set(cacheKey, entry);
+        persistCache(cacheKey, entry);
+      }
+      return resultData as T;
+    }
+  }
+
   let token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
   if (!token && typeof window !== 'undefined') {
     const hasRefresh = !!localStorage.getItem('refresh_token');
@@ -884,6 +985,9 @@ async function fetchNetworkRequest<T>(
       return [] as unknown as T;
     }
 
+    if (method !== 'GET' && typeof window !== 'undefined') {
+      try { toast.error('No connection to the server - this change was not saved. Please check the internet and try again.', 'Not saved'); } catch (_) {}
+    }
     throw new ApiError(
       0,
       `Backend unreachable at ${url}. Please ensure Django server is running (python manage.py runserver 8000).`,
@@ -908,10 +1012,12 @@ async function fetchNetworkRequest<T>(
     }
   }
 
+  const writeMethod = (options.method || 'GET').toUpperCase() !== 'GET';
   if (!response.ok) {
     let errData: any;
+    let text = '';
     try {
-      const text = await response.text();
+      text = await response.text();
       try {
         errData = JSON.parse(text);
       } catch {
@@ -919,6 +1025,16 @@ async function fetchNetworkRequest<T>(
       }
     } catch {
       errData = 'Unknown error';
+    }
+    // The server was busy with another save ("database is locked"): wait a moment and send the same save once more.
+    if (writeMethod && response.status >= 500 && /database is locked/i.test(text) && !(options as any).__retried) {
+      await new Promise((r) => setTimeout(r, 1500));
+      return fetchNetworkRequest<T>(url, endpoint, { ...options, __retried: true } as any, cacheKey);
+    }
+    // Saves that fail on the server must not look successful: the screen already shows the new record, so say it
+    // was NOT stored (before, this was only written to the browser console and the record vanished on refresh).
+    if (writeMethod && response.status >= 500 && typeof window !== 'undefined') {
+      try { toast.error(`The server could not save this (${response.status}). Please try again.`, 'Not saved'); } catch (_) {}
     }
     throw new ApiError(response.status, `API Error: ${response.status} ${response.statusText}`, errData);
   }
@@ -941,7 +1057,7 @@ async function fetchNetworkRequest<T>(
     const entry: CacheEntry<T> = { data: resultData as T, timestamp: Date.now() };
     memoryCache.set(cacheKey, entry);
     try {
-      localStorage.setItem(`UMA_CACHE_${cacheKey}`, JSON.stringify(entry));
+      persistCache(cacheKey, entry);
     } catch (_) {}
   }
 

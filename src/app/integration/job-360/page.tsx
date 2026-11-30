@@ -540,7 +540,11 @@ export default function Job360Page() {
                     <div className="font-bold text-[color:var(--crm-text-primary)]">{doc.fileName}</div>
                     <div className="text-[color:var(--crm-text-secondary)] text-[10px]">{doc.documentType} • {doc.fileSize} • Uploaded by {doc.uploadedBy} on {doc.uploadDate}</div>
                   </div>
-                  <button className="p-2 bg-[color:var(--crm-bg-app)] hover:bg-[color:var(--crm-bg-app)] text-crm-brand-500 rounded-lg transition">
+                  <button
+                    type="button"
+                    title="Download"
+                    onClick={() => { const u = (doc as any).fileUrl || (doc as any).url; if (u) window.open(u, '_blank', 'noopener'); else alert('No file is attached to this document yet.'); }}
+                    className="p-2 bg-[color:var(--crm-bg-app)] hover:bg-[color:var(--crm-bg-app)] text-crm-brand-500 rounded-lg transition cursor-pointer">
                     <Download className="w-4 h-4" />
                   </button>
                 </div>

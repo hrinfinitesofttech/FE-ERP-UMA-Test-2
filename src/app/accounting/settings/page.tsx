@@ -2,11 +2,12 @@
 
 import React, { useState } from 'react';
 import { useERP } from '../../../context/ERPContext';
+import { toast } from '../../../context/ToastContext';
 import { Settings, Lock, CheckCircle2, ShieldCheck, AlertCircle, Calendar } from 'lucide-react';
 
 export default function AccountingSettingsPage() {
   const { financialYears, closeFinancialYear } = useERP();
-  const [lockDate, setLockDate] = useState('2026-03-31');
+  const [lockDate, setLockDate] = useState(() => (typeof window !== 'undefined' && localStorage.getItem('UMA_ERP_accountingLockDate')) || '2026-03-31');
 
   return (
     <div className="p-6 space-y-6 bg-[color:var(--crm-bg-app)]  text-[color:var(--crm-text-primary)]">
@@ -79,7 +80,10 @@ export default function AccountingSettingsPage() {
               />
             </div>
 
-            <button className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold transition">
+            <button
+              type="button"
+              onClick={() => { localStorage.setItem('UMA_ERP_accountingLockDate', lockDate); toast.success(`Lock date ${lockDate} saved on this device. It is a reminder only: the server does not block back-dated vouchers yet.`); }}
+              className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-bold transition cursor-pointer">
               Save Lock Date Preferences
             </button>
           </div>

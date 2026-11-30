@@ -23,7 +23,7 @@ import {
   MOCK_ITEM_360_LIST,
   MOCK_EMPLOYEE_360_LIST,
 } from '../data/mockIntegrationData';
-import { api, invalidateApiCache } from '../lib/apiClient';
+import { api, invalidateApiCache, request } from '../lib/apiClient';
 import { computeQuotationTotals, itemAmount } from '../lib/quotationMath';
 import {
   CompanySetting,
@@ -831,7 +831,7 @@ interface ERPContextType {
   salesInvoices: SalesInvoice[];
   addSalesInvoice: (inv: Omit<SalesInvoice, 'id' | 'invoiceNumber' | 'createdAt'>) => void;
   approveSalesInvoice: (id: string) => void;
-  updateSalesInvoicePayment: (id: string, paymentData: { paymentStatus: 'Paid' | 'Partially Paid' | 'Unpaid'; paidAmount?: number; paymentMode?: string; referenceNumber?: string; paymentDate?: string }) => void;
+  updateSalesInvoicePayment: (id: string, paymentData: { paymentStatus: 'Paid' | 'Partially Paid' | 'Unpaid'; paidAmount?: number; paymentMode?: string; referenceNumber?: string; paymentDate?: string }, localOnly?: boolean) => void;
   purchaseInvoices: PurchaseInvoice[];
   addPurchaseInvoice: (inv: Omit<PurchaseInvoice, 'id' | 'invoiceNumber' | 'createdAt'> | PurchaseInvoice) => void;
   postPurchaseInvoice: (id: string) => void;
@@ -2265,6 +2265,52 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     }
     return DEFAULT_PROJECT_PLANNING_RECORDS;
   });
+
+  // ---- Project Planning records live on the server (/planning-records/), so every computer sees the same production
+  // plan and task progress. Before, they were kept only in this browser's storage.
+  const planningSyncedRef = useRef<Map<string, string>>(new Map());   // id -> JSON last saved to / read from the server
+  const planningLoadedRef = useRef(false);
+  const syncPlanningRecords = useCallback(async () => {
+    try {
+      const server = await request<any[]>('/planning-records/', {}, true);
+      if (!Array.isArray(server)) return;
+      setProjectPlanningRecords((local) => {
+        const byId = new Map<string, any>();
+        (local || []).forEach((r: any) => r && r.id && byId.set(r.id, r));
+        server.forEach((r: any) => {
+          const { serverUpdatedAt, ...rec } = r || {};
+          const mine = byId.get(rec.id);
+          const newer = !mine || String(rec.updatedAt || '') >= String(mine.updatedAt || '');
+          if (newer) byId.set(rec.id, rec);
+          if (newer) planningSyncedRef.current.set(rec.id, JSON.stringify(rec));
+        });
+        const merged = Array.from(byId.values());
+        try { localStorage.setItem('UMA_ERP_projectPlanningRecords', JSON.stringify(merged)); } catch (_) {}
+        return merged;
+      });
+      planningLoadedRef.current = true;
+    } catch (_) {}
+  }, []);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !localStorage.getItem('access_token')) return;
+    syncPlanningRecords();
+    const t = setInterval(syncPlanningRecords, 60000);   // pick up other users' progress
+    return () => clearInterval(t);
+  }, [syncPlanningRecords, currentUser?.id]);
+  useEffect(() => {
+    if (!planningLoadedRef.current) return;          // never push before the server copy has been read
+    const timer = setTimeout(() => {
+      (projectPlanningRecords || []).forEach((r: any) => {
+        if (!r || !r.id) return;
+        const json = JSON.stringify(r);
+        if (planningSyncedRef.current.get(r.id) === json) return;
+        planningSyncedRef.current.set(r.id, json);
+        request<any>(`/planning-records/${encodeURIComponent(r.id)}/`, { method: 'PUT', body: json })
+          .catch(() => planningSyncedRef.current.delete(r.id));   // retried on the next change
+      });
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [projectPlanningRecords]);
 
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
   const [projectPlanningStages, setProjectPlanningStages] = useState<ProjectPlanningStage[]>(() => {
@@ -4113,7 +4159,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         }));
         setItemMasters(normalizedItems);
         if (typeof window !== 'undefined') {
-          try { localStorage.setItem('UMA_ERP_itemMasters', JSON.stringify(normalizedItems)); } catch (_) {}
+          try { if (normalizedItems.length <= 400) localStorage.setItem('UMA_ERP_itemMasters', JSON.stringify(normalizedItems)); } catch (_) {}
         }
       }
 
@@ -4185,7 +4231,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         }));
         setItemMasters(normalizedItems);
         if (typeof window !== 'undefined') {
-          try { localStorage.setItem('UMA_ERP_itemMasters', JSON.stringify(normalizedItems)); } catch (_) {}
+          try { if (normalizedItems.length <= 400) localStorage.setItem('UMA_ERP_itemMasters', JSON.stringify(normalizedItems)); } catch (_) {}
         }
       }
 
@@ -4278,7 +4324,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         });
         setStockBalances(normalizedStock);
         if (typeof window !== 'undefined') {
-          try { localStorage.setItem('UMA_ERP_stockBalances', JSON.stringify(normalizedStock)); } catch (_) {}
+          try { if (normalizedStock.length <= 400) localStorage.setItem('UMA_ERP_stockBalances', JSON.stringify(normalizedStock)); } catch (_) {}
         }
       }
 
@@ -4981,14 +5027,17 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       keys.push('crm', 'projects', 'production', 'store', 'integration');
     } else if (p.startsWith('/users') || p.startsWith('/hr') || p.startsWith('/payroll')) keys.push('hr');
     else if (p.startsWith('/crm') || p === '/sales') keys.push('crm');
-    else if (p.startsWith('/projects') || p.startsWith('/project')) keys.push('projects');
-    else if (p.startsWith('/designer') || p.startsWith('/engineering') || p.startsWith('/design')) keys.push('designer');
-    else if (p.startsWith('/purchase') || p.startsWith('/procurement')) keys.push('purchase');
+    // Each department page also needs the records it is created FROM (e.g. a project is created from a customer PO,
+    // a PR from a BOM, a GRN from a PO). Without these, opening the page directly (or after a refresh) showed empty
+    // dropdowns until the user happened to visit the other department first.
+    else if (p.startsWith('/projects') || p.startsWith('/project')) keys.push('projects', 'crm');
+    else if (p.startsWith('/designer') || p.startsWith('/engineering') || p.startsWith('/design')) keys.push('designer', 'projects');
+    else if (p.startsWith('/purchase') || p.startsWith('/procurement')) keys.push('purchase', 'store', 'projects', 'designer');
     else if (p.startsWith('/store/bom-verification')) keys.push('store', 'designer', 'projects', 'purchase'); // BOMs, project names, existing PRs
-    else if (p.startsWith('/store') || p.startsWith('/inventory') || p.startsWith('/warehouse')) keys.push('store');
-    else if (p.startsWith('/production') || p.startsWith('/manufacturing')) keys.push('production');
-    else if (p.startsWith('/maintenance') || p.startsWith('/service')) keys.push('maintenance');
-    else if (p.startsWith('/accounting') || p.startsWith('/accounts') || p.startsWith('/finance')) keys.push('accounting');
+    else if (p.startsWith('/store') || p.startsWith('/inventory') || p.startsWith('/warehouse')) keys.push('store', 'purchase', 'projects');
+    else if (p.startsWith('/production') || p.startsWith('/manufacturing')) keys.push('production', 'projects', 'store', 'designer');
+    else if (p.startsWith('/maintenance') || p.startsWith('/service')) keys.push('maintenance', 'crm', 'projects');
+    else if (p.startsWith('/accounting') || p.startsWith('/accounts') || p.startsWith('/finance')) keys.push('accounting', 'crm', 'purchase');
     else if (p.startsWith('/integration') || p.startsWith('/admin')) keys.push('integration');
     if (keys.length === 0) {
       setRouteModuleLoading(false);
@@ -8577,6 +8626,8 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteProjectPlanningRecord = (id: string) => {
+    planningSyncedRef.current.delete(id);
+    request<any>(`/planning-records/${encodeURIComponent(id)}/`, { method: 'DELETE' }).catch(() => {});
     setProjectPlanningRecords((prev) => {
       const updated = prev.filter((r) => r.id !== id);
       if (typeof window !== 'undefined') {
@@ -10782,7 +10833,8 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     };
     setPoRevisions((prev) => [newRev, ...prev]);
     const reasonText = (data as any).reasonForRevision || (data as any).reason || (data as any).changeReason || '';
-    api.patch(`/purchase-orders/${data.poNumber}/`, { revisionNumber: data.revisionNumber, remarks: reasonText }).catch(() => {});
+    // the first revision is sent with the PO itself; patching it here raced the create and failed with 404
+    if (!/Initial PO Issuance/i.test(String(reasonText || ''))) api.patch(`/purchase-orders/${data.poNumber}/`, { revisionNumber: data.revisionNumber, remarks: reasonText }).catch(() => {});
   };
 
   const addPurchaseFollowUp = (data: Omit<PurchaseFollowUp, 'id'>) => {
@@ -12559,7 +12611,8 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
 
   const updateSalesInvoicePayment = (
     id: string,
-    paymentData: { paymentStatus: 'Paid' | 'Partially Paid' | 'Unpaid'; paidAmount?: number; paymentMode?: string; referenceNumber?: string; paymentDate?: string }
+    paymentData: { paymentStatus: 'Paid' | 'Partially Paid' | 'Unpaid'; paidAmount?: number; paymentMode?: string; referenceNumber?: string; paymentDate?: string },
+    localOnly = false,   // true when a receipt was just saved: the server already applied it to the invoice
   ) => {
     setSalesInvoices((prev) => {
       const updated = prev.map((inv) =>
@@ -12587,6 +12640,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       return updated;
     });
     logAction('UPDATE', 'Accounting', 'Sales Invoices', id, `Updated payment status to ${paymentData.paymentStatus} for Sales Invoice ${id}`);
+    if (localOnly) return;
     api.accounting.salesInvoices.update(id, paymentData).catch((err) => {
       console.warn('Backend update sales invoice payment failed:', err);
     });
@@ -12686,7 +12740,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     paymentDate?: string;
     bankName?: string;
     notes?: string;
-  }) => {
+  }, localOnly = false) => {
     setPurchaseInvoices((prev) => {
       const updated: PurchaseInvoice[] = prev.map((inv) => {
         if (
@@ -12724,7 +12778,8 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     });
     logAction('UPDATE', 'Purchase', 'Purchase Bills', id, `Recorded payment for Purchase Bill ${id} - Paid: ₹${paymentData.paidAmount || 0}, Status: ${paymentData.paymentStatus}`);
     
-    // Attempt backend sync
+    // Attempt backend sync (not when a supplier payment was just saved: the server already applied it)
+    if (localOnly) return;
     if (paymentData.paidAmount !== undefined) {
       api.purchase.bills.recordPayment(id, {
         amount: paymentData.paidAmount,
@@ -12851,7 +12906,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
           paymentMode: String(newRec.paymentMode),
           referenceNumber: newRec.referenceNumber,
           paymentDate: newRec.receiptDate || new Date().toISOString().split('T')[0],
-        });
+        }, true);   // the receipt itself updates the invoice on the server (sending both counted the money twice)
       }
     }
 
@@ -12964,7 +13019,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
           paymentMode: String(newPay.paymentMode),
           referenceNumber: newPay.referenceNumber,
           paymentDate: newPay.paymentDate || new Date().toISOString().split('T')[0],
-        });
+        }, true);
       }
     }
 
@@ -15611,8 +15666,16 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+      {process.env.NEXT_PUBLIC_E2E_HOOK === '1' && <E2EHook />}
     </ERPContext.Provider>
   );
+}
+
+/** Test builds only (NEXT_PUBLIC_E2E_HOOK=1): lets the end-to-end test call the same actions the buttons call. */
+function E2EHook() {
+  const ctx = useContext(ERPContext);
+  useEffect(() => { (window as any).__erp = ctx; });
+  return null;
 }
 
 export function useERP() {

@@ -155,20 +155,41 @@ export default function ItemMasterListPage() {
     return Array.from(cats).sort();
   }, [allItems]);
 
+  // Stock rows and GRN lines are normalised ONCE (lower-case code / name); the old code re-did this for every
+  // item x every stock row (thousands x thousands), which froze the page for several seconds.
+  const stockIndex = useMemo(() => (stockBalances || []).map((s) => ({
+    s,
+    code: (s.itemCode || (s as any).item_code || '').trim().toLowerCase(),
+    name: (s.itemName || (s as any).item_name || '').split(' (')[0].trim().toLowerCase(),
+  })), [stockBalances]);
+  const stockByCode = useMemo(() => {
+    const m = new Map<string, number>();
+    stockIndex.forEach((x, i) => { if (x.code && !m.has(x.code)) m.set(x.code, i); });
+    return m;
+  }, [stockIndex]);
+  const grnIndex = useMemo(() => (goodsReceipts || [])
+    .filter((g) => g.status === 'Accepted' || g.status === 'Received' || (g as any).directInward)
+    .flatMap((g) => g.items || [])
+    .map((gitm: any) => ({
+      code: (gitm.itemCode || gitm.partNumber || '').trim().toLowerCase(),
+      name: (gitm.itemName || gitm.description || '').split(' (')[0].trim().toLowerCase(),
+      qty: Number(gitm.acceptedQuantity || gitm.acceptedQty || gitm.receivedQuantity || gitm.receivedQty || gitm.quantity || gitm.poQuantity || 0),
+    })), [goodsReceipts]);
+
   // Helper to extract stock/quantity
   const getItemQuantity = useCallback((item: ItemMaster) => {
     const cleanName = (item.itemName || '').trim().toLowerCase();
     const cleanCode = (item.itemCode || item.id || '').trim().toLowerCase();
 
-    // 1. Check matching stock balances for live available quantity
-    const matchedStock = (stockBalances || []).find((s) => {
-      const sCode = (s.itemCode || (s as any).item_code || '').trim().toLowerCase();
-      const sName = (s.itemName || (s as any).item_name || '').split(' (')[0].trim().toLowerCase();
-      return (
-        (cleanCode && sCode === cleanCode) ||
-        (cleanName && (sName === cleanName || sName.includes(cleanName) || cleanName.includes(sName)))
-      );
-    });
+    // 1. Check matching stock balances for live available quantity (same rule as before: first row that matches by code or name)
+    let hit = -1;
+    const byCode = cleanCode ? stockByCode.get(cleanCode) : undefined;
+    for (let i = 0; i < stockIndex.length; i++) {
+      if (byCode !== undefined && i > byCode) break;           // nothing before the code match can win after it
+      const x = stockIndex[i];
+      if ((cleanCode && x.code === cleanCode) || (cleanName && (x.name === cleanName || x.name.includes(cleanName) || cleanName.includes(x.name)))) { hit = i; break; }
+    }
+    const matchedStock = hit >= 0 ? stockIndex[hit].s : undefined;
     if (matchedStock && typeof matchedStock.availableQty === 'number') {
       return matchedStock.availableQty;
     }
@@ -177,18 +198,11 @@ export default function ItemMasterListPage() {
     }
 
     // 2. Check received or accepted GRNs for actual inwarded quantity
-    const grnInwardQty = (goodsReceipts || [])
-      .filter((g) => g.status === 'Accepted' || g.status === 'Received' || (g as any).directInward)
-      .flatMap((g) => g.items || [])
-      .filter((gitm: any) => {
-        const gCode = (gitm.itemCode || gitm.partNumber || '').trim().toLowerCase();
-        const gName = (gitm.itemName || gitm.description || '').split(' (')[0].trim().toLowerCase();
-        return (
-          (cleanCode && (gCode === cleanCode || gCode.includes(cleanCode) || cleanCode.includes(gCode))) ||
-          (cleanName && (gName === cleanName || gName.includes(cleanName) || cleanName.includes(gName)))
-        );
-      })
-      .reduce((sum: number, gitm: any) => sum + Number(gitm.acceptedQuantity || gitm.acceptedQty || gitm.receivedQuantity || gitm.receivedQty || gitm.quantity || gitm.poQuantity || 0), 0);
+    let grnInwardQty = 0;
+    for (const g of grnIndex) {
+      if ((cleanCode && (g.code === cleanCode || g.code.includes(cleanCode) || cleanCode.includes(g.code))) ||
+          (cleanName && (g.name === cleanName || g.name.includes(cleanName) || cleanName.includes(g.name)))) grnInwardQty += g.qty;
+    }
     if (grnInwardQty > 0) {
       return grnInwardQty;
     }
@@ -198,7 +212,7 @@ export default function ItemMasterListPage() {
     }
 
     return Number((item as any).quantity ?? 0);
-  }, [stockBalances, goodsReceipts]);
+  }, [stockIndex, stockByCode, grnIndex]);
 
   // Helper to extract description
   const getItemDescription = (item: ItemMaster) => {

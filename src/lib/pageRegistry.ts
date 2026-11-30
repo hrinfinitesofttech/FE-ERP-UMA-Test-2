@@ -175,6 +175,7 @@ export const PAGE_REGISTRY: ModuleDef[] = [
       { key: 'maintenance.dashboard', label: 'Maintenance Dashboard', href: '/maintenance/dashboard', readOnly: true },
       { key: 'maintenance.assets', label: 'Asset / Machine Master', href: '/maintenance/assets' },
       { key: 'maintenance.service-requests', label: 'Service Requests', href: '/maintenance/service-requests' },
+      { key: 'maintenance.amc', label: 'AMC & Customer Machines', href: '/maintenance/amc' },
       { key: 'maintenance.breakdowns', label: 'Breakdown Management', href: '/maintenance/breakdowns' },
     ],
   },

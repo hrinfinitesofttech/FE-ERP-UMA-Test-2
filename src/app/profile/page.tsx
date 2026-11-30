@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useERP } from '../../context/ERPContext';
-import { User, Lock, Mail, Phone, MapPin, Building, Shield, CheckCircle2, Camera, Eye, EyeOff } from 'lucide-react';
+import { User, Lock, Mail, Phone, MapPin, Building, Shield, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 
 export default function ProfilePage() {
   const { currentUser, updateCurrentUserProfile, changePassword } = useERP();
@@ -47,12 +47,6 @@ export default function ProfilePage() {
           <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-crm-brand-700 to-indigo-700 text-[color:var(--crm-text-primary)] font-black text-2xl flex items-center justify-center shadow-lg shadow-crm-brand-600/30">
             {currentUser.firstName.slice(0, 1)}{currentUser.lastName.slice(0, 1)}
           </div>
-          <button
-            title="Change Profile Photo"
-            className="absolute -bottom-1 -right-1 p-1.5 rounded-full bg-white text-white border-2 border-white dark:border-[color:var(--crm-border-default)] shadow-md hover:bg-crm-brand-700 transition"
-          >
-            <Camera className="w-3.5 h-3.5" />
-          </button>
         </div>
 
         <div className="space-y-1 text-center sm:text-left flex-1">

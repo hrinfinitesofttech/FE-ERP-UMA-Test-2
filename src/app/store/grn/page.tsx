@@ -323,8 +323,8 @@ function GoodsReceiptContent() {
         warehouseName: 'Main Material Store',
       };
 
-      const finalSuppName = supplierName || (selectedSupplier ? (selectedSupplier as any).supplierName : 'ABC Industries');
-      const finalSuppId = supplierId || 'SUP-ABC-01';
+      const finalSuppName = supplierName || (selectedSupplier ? (selectedSupplier as any).supplierName : '');
+      const finalSuppId = supplierId || (selectedSupplier as any)?.id || '';
 
       const finalGrnNumber =
         grnNumberInput.trim() ||
@@ -361,28 +361,30 @@ function GoodsReceiptContent() {
         locationCode: 'WH-STORE-RACK-01',
       }));
 
+      // the GRN belongs to the project / job of its purchase order (it was always saved against a fixed sample project)
+      const linkedPo: any = purchaseOrders.find((p) => p.id === poId || p.poNumber === poNumber || (poNumber && p.poNumber === poNumber));
       addGRN({
         grnDate: grnDate,
         supplierId: finalSuppId,
         supplierName: finalSuppName,
-        supplierAddress: supplierAddress || 'Kurla, MUMBAI, MAHARASHTRA, INDIA',
+        supplierAddress: supplierAddress || '',
         gateEntryNumber: gateEntryNo || `0040/17-18/Process-[${grnDate}]`,
         gateEntryDate: gateEntryDate,
-        deliveryChallanNumber: dcNo || '65652',
+        deliveryChallanNumber: dcNo || '',
         challanDate: challanDate,
-        invoiceNumber: billNo || '632',
-        billNumber: billNo || '632',
+        invoiceNumber: billNo || '',
+        billNumber: billNo || '',
         billDate: billDate,
-        lrNumber: lrNo || '-',
-        transporterName: transporter || 'A.R.C.',
-        vehicleNumber: vehicleNo || 'MH 12 HY 8907',
+        lrNumber: lrNo || '',
+        transporterName: transporter || '',
+        vehicleNumber: vehicleNo || '',
         poId: poId || '',
-        poNumber: poNumber || '0050/17-18',
+        poNumber: poNumber || '',
         poDate: poDate || grnDate,
-        indentNumber: indentNumber || 'MMPR/0017/17-18',
+        indentNumber: indentNumber || '',
         indentDate: indentDate || grnDate,
-        projectId: 'PRJ-2026-0067',
-        jobId: 'JOB-2026-0070',
+        projectId: linkedPo?.projectId || '',
+        jobId: linkedPo?.jobNumber || linkedPo?.jobId || '',
         warehouseId: selectedWh.id,
         warehouseName: selectedWh.warehouseName || 'Main Material Store',
         receivedBy: 'Store Officer',

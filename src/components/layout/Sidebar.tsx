@@ -1341,6 +1341,12 @@ export function Sidebar() {
                 {!sidebarCollapsed && <span>Service Requests</span>}
               </Link>
 )}
+              {pageVisible('/maintenance/amc') && (
+<Link href="/maintenance/amc" className={subNavItemClass('/maintenance/amc')}>
+                <PhoneCall className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />
+                {!sidebarCollapsed && <span>AMC & Customer Machines</span>}
+              </Link>
+)}
               {pageVisible('/maintenance/breakdowns') && (
 <Link href="/maintenance/breakdowns" className={subNavItemClass('/maintenance/breakdowns')}>
                 <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-[color:var(--crm-text-tertiary)] group-hover:text-[color:var(--crm-text-primary)] transition-colors" />

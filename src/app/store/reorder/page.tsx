@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useERP } from '../../../context/ERPContext';
 import { Zap, AlertTriangle, Plus, Search, ShoppingCart, CheckCircle } from 'lucide-react';
 
@@ -9,9 +9,16 @@ export default function ReorderPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [generatedPRs, setGeneratedPRs] = useState<string[]>([]);
 
+  // one lookup instead of scanning every stock row for every item
+  const balanceByItem = useMemo(() => {
+    const m = new Map<string, (typeof stockBalances)[0]>();
+    stockBalances.forEach((s) => { if (!m.has(s.itemId)) m.set(s.itemId, s); });
+    return m;
+  }, [stockBalances]);
+
   // Find items where usable stock <= reorderLevel
   const lowStockItems = itemMasters.filter((item) => {
-    const bal = stockBalances.find((s) => s.itemId === item.id);
+    const bal = balanceByItem.get(item.id);
     const usableQty = bal ? bal.usableQty : 0;
     const matchesSearch =
 
@@ -120,7 +127,7 @@ export default function ReorderPage() {
                 </tr>
               ) : (
                 lowStockItems.map((item) => {
-                  const bal = stockBalances.find((s) => s.itemId === item.id);
+                  const bal = balanceByItem.get(item.id);
                   const usable = bal ? bal.usableQty : 0;
                   const suggested = item.maximumStock - item.minimumStock;
                   const estCost = suggested * item.standardCost;

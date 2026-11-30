@@ -7,6 +7,7 @@ import { useERP } from '../../../context/ERPContext';
 import { InProcessInspectionRow, InspectionReportDoc, ProductionCompletion } from '../../../types/production';
 import { formatDate } from '../../../lib/utils';
 import { printContent } from '../../../lib/printUtils';
+import { api } from '../../../lib/apiClient';
 import {
   CheckCircle2,
   ShieldCheck,
@@ -309,6 +310,10 @@ function ProductionCompletionContent() {
     };
 
     setCompletions((prev) => [newRecord, ...prev]);
+    // keep the inspection report on the server too (it used to live only in this browser)
+    api.production.completions.create({ ...newRecord, completionDate: formDate, customerName: formCustomerName, inspectionRows: formInspectionRows,
+      inspectionReport: newReportDoc, qcInspectorName: formInspectionBy, certificateNumber: certId })
+      .catch((err: any) => console.warn('Failed to save inspection report on server:', err));
 
     // Add to Finished Goods automatically if Passed
     if (formStatus === 'Passed') {

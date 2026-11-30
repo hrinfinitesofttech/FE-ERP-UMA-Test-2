@@ -273,7 +273,7 @@ export function JobTraceabilityModal() {
                         <span className="block text-[10px] text-[color:var(--crm-text-secondary)]">Approved by Dharmesh Joshi on 2026-08-18</span>
                       </div>
                     </div>
-                    <button className="px-2.5 py-1 rounded bg-slate-200 dark:bg-[color:var(--crm-bg-app)] text-xs hover:bg-slate-300 font-medium">
+                    <button type="button" onClick={() => alert("This is a sample document list. Real files are in Integration > Job 360 > Documents.")} className="px-2.5 py-1 rounded bg-slate-200 dark:bg-[color:var(--crm-bg-app)] text-xs hover:bg-slate-300 font-medium cursor-pointer">
                       Download PDF
                     </button>
                   </div>
@@ -285,7 +285,7 @@ export function JobTraceabilityModal() {
                         <span className="block text-[10px] text-[color:var(--crm-text-secondary)]">Plates, Dish Ends, Nozzles, Baffles, Agitator Shaft</span>
                       </div>
                     </div>
-                    <button className="px-2.5 py-1 rounded bg-slate-200 dark:bg-[color:var(--crm-bg-app)] text-xs hover:bg-slate-300 font-medium">
+                    <button type="button" onClick={() => alert("This is a sample document list. Real files are in Integration > Job 360 > Documents.")} className="px-2.5 py-1 rounded bg-slate-200 dark:bg-[color:var(--crm-bg-app)] text-xs hover:bg-slate-300 font-medium cursor-pointer">
                       View BOM Items
                     </button>
                   </div>
