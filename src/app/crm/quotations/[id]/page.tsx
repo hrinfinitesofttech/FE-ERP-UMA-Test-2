@@ -438,6 +438,14 @@ export default function QuotationDetailPage() {
               <Plus className="w-3 h-3" />
               <span>Create Next Rev</span>
             </button>
+            <Link
+              href={`/crm/quotations/${quotation.id}/edit?rev=${encodeURIComponent(selectedRevNum)}`}
+              className="px-2.5 py-1 bg-amber-600 text-white hover:bg-amber-700 rounded-lg font-bold text-xs flex items-center gap-1 transition"
+              title="Edit the whole quotation: customer, items, prices, scope and terms"
+            >
+              <Pencil className="w-3 h-3" />
+              <span>Edit Quotation</span>
+            </Link>
             {!editing && canEditRev && (
               <button
                 onClick={startEdit}

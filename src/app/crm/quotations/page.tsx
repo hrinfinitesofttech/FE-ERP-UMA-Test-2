@@ -8,7 +8,7 @@ import { ERPListPageLayout, ERPColumn } from '../../../components/ui/ERPListPage
 import { StatusBadge } from '../../../components/workflow/StatusBadge';
 import { Quotation } from '../../../types/crm';
 import { formatCurrency, formatDate } from '../../../lib/utils';
-import { FileCheck2, ArrowUpRight, Filter, Briefcase, Eye } from 'lucide-react';
+import { FileCheck2, ArrowUpRight, Filter, Briefcase, Eye, Pencil } from 'lucide-react';
 
 export default function QuotationsListPage() {
   const router = useRouter();
@@ -148,6 +148,15 @@ export default function QuotationsListPage() {
             >
               <span>View / Revs</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+
+            <Link
+              href={`/crm/quotations/${q.id}/edit`}
+              className="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded text-xs font-bold inline-flex items-center gap-1 transition shadow-2xs whitespace-nowrap cursor-pointer"
+              title="Edit this quotation (customer, items, prices, terms)"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit</span>
             </Link>
 
             {existingPO ? (

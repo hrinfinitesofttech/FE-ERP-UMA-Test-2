@@ -1190,6 +1190,8 @@ export const api = {
       delete: (id: string) => request<any>(`/quotations/${id}/`, { method: 'DELETE' }),
       updateRevision: (id: string, data: { revisionNumber: string; items: any[] }) =>
         request<any>(`/quotations/${id}/update-revision/`, { method: 'POST', body: JSON.stringify(data) }),
+      updateFull: (id: string, data: any) =>
+        request<any>(`/quotations/${id}/update-full/`, { method: 'POST', body: JSON.stringify(data) }),
       addRevision: (id: string, data: any) => request<any>(`/quotations/${id}/add-revision/`, { method: 'POST', body: JSON.stringify(data) }),
       updateStatus: (id: string, data: { revisionNumber?: string; status: string }) =>
         request<any>(`/quotations/${id}/update-status/`, { method: 'POST', body: JSON.stringify(data) }),

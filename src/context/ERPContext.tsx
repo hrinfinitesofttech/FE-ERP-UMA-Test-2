@@ -418,6 +418,24 @@ import {
 import { sortByLatestDesc } from '../lib/sortHelper';
 import { triggerNotificationAlert } from '../lib/notificationAudio';
 
+export interface QuotationFullUpdate {
+  revisionNumber: string;
+  customerName: string;
+  contactPerson: string;
+  contactEmail: string;
+  contactMobile: string;
+  date: string;
+  validUntil: string;
+  items: QuotationItem[];
+  technicalSpecs: string;
+  scopeOfSupply: string;
+  exclusions: string;
+  paymentTerms: string;
+  deliveryTime: string;
+  warranty: string;
+  termsAndConditions: string;
+}
+
 interface ERPContextType {
   // Auth & Session
   currentUser: Employee;
@@ -540,6 +558,7 @@ interface ERPContextType {
   updateQuotationStatus: (quotationId: string, revisionNumber: string, status: QuotationRevision['status']) => void;
   /** Edit quantity / rate / discount / GST of a draft revision. Rejects (and restores the screen) when the server refuses. */
   updateQuotationRevision: (quotationId: string, revisionNumber: string, items: QuotationItem[]) => Promise<void>;
+  updateQuotationFull: (quotationId: string, payload: QuotationFullUpdate) => Promise<void>;
 
   customerPOs: CustomerPO[];
   addCustomerPO: (poData: Omit<CustomerPO, 'id'>) => CustomerPO;
@@ -7014,6 +7033,66 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         }
       }
       logAction('UPDATE', 'CRM', 'Quotation Revision', quotationId, `Edited quantities / prices of ${revisionNumber} (total ₹${totals.grandTotal})`);
+    } catch (err) {
+      setQuotations(before);
+      persist(before);
+      throw err;
+    }
+  };
+
+  const updateQuotationFull = async (quotationId: string, payload: QuotationFullUpdate) => {
+    const before = quotations;
+    const nextItems = payload.items.map((it) => ({ ...it, amount: itemAmount(it) }));
+    const totals = computeQuotationTotals(nextItems);
+    const persist = (list: Quotation[]) => {
+      if (typeof window !== 'undefined') {
+        try { localStorage.setItem('UMA_ERP_quotations', JSON.stringify(list)); } catch (_) {}
+      }
+    };
+    const updated = before.map((q) => {
+      if (q.id !== quotationId) return q;
+      const isCurrent = q.currentRevision === payload.revisionNumber;
+      return {
+        ...q,
+        customerName: payload.customerName,
+        contactPerson: payload.contactPerson,
+        contactEmail: payload.contactEmail,
+        contactMobile: payload.contactMobile,
+        date: payload.date,
+        validUntil: payload.validUntil,
+        revisions: q.revisions.map((r) =>
+          r.revisionNumber === payload.revisionNumber
+            ? {
+                ...r,
+                items: nextItems,
+                ...totals,
+                technicalSpecs: payload.technicalSpecs,
+                scopeOfSupply: payload.scopeOfSupply,
+                exclusions: payload.exclusions,
+                paymentTerms: payload.paymentTerms,
+                deliveryTime: payload.deliveryTime,
+                warranty: payload.warranty,
+                termsAndConditions: payload.termsAndConditions,
+              }
+            : r
+        ),
+        latestSummary: isCurrent
+          ? { ...q.latestSummary, grandTotal: totals.grandTotal, machineProduct: nextItems[0]?.productName || q.latestSummary.machineProduct }
+          : q.latestSummary,
+      };
+    });
+    setQuotations(updated);
+    persist(updated);
+    try {
+      const saved = await api.crm.quotations.updateFull(quotationId, { ...payload, items: nextItems });
+      if (saved && saved.id) {
+        setQuotations((prev) => {
+          const list = prev.map((q) => (q.id === quotationId ? { ...q, ...saved } : q));
+          persist(list);
+          return list;
+        });
+      }
+      logAction('UPDATE', 'CRM', 'Quotation', quotationId, `Edited quotation ${payload.revisionNumber} (total ₹${totals.grandTotal})`);
     } catch (err) {
       setQuotations(before);
       persist(before);
@@ -15182,6 +15261,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         addQuotationRevision,
         updateQuotationStatus,
         updateQuotationRevision,
+        updateQuotationFull,
         customerPOs: deduplicateCustomerPOs(customerPOs),
         addCustomerPO,
         updateCustomerPO,
