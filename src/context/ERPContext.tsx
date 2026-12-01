@@ -574,6 +574,7 @@ interface ERPContextType {
   createProjectFromSalesOrder: (salesOrderId: string) => ProjectJobMaster;
   createProjectFromSalesOrderAsync: (salesOrderId: string) => Promise<ProjectJobMaster>;
   createProjectFromCustomerPO: (customerPoId: string, projectManager?: string) => ProjectJobMaster;
+  createProjectFromLead: (leadId: string, projectManager?: string) => ProjectJobMaster;
 
   projectJobs: ProjectJobMaster[];
   isProjectsLoading: boolean;
@@ -8027,6 +8028,94 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
     return newProject;
   };
 
+  // Create a project directly from a Lead (for leads that have no Customer PO yet)
+  const createProjectFromLead = (leadId: string, projectManager?: string): ProjectJobMaster => {
+    const lead = leads.find((l) => l.id === leadId || l.leadNo === leadId);
+    if (!lead) throw new Error('Lead not found');
+
+    const dup = projectJobs.find(
+      (pj) =>
+        (pj as any).leadId === lead.id ||
+        (pj.customerName || '').trim().toLowerCase() === (lead.companyName || '').trim().toLowerCase()
+    );
+    if (dup) throw new Error(`A project (${dup.projectNumber}) already exists for ${lead.companyName}.`);
+
+    const prjNo = getNextDocNumber('project');
+    const jobNo = getNextDocNumber('job');
+    const today = new Date();
+    const startDate = today.toISOString().split('T')[0];
+    const fallbackDelivery = new Date(today.getTime() + 60 * 86400000).toISOString().split('T')[0];
+    const nowIso = today.toISOString();
+
+    const newProject: ProjectJobMaster = {
+      id: prjNo,
+      projectNumber: prjNo,
+      jobNumber: jobNo,
+      createdAt: nowIso,
+      created_at: nowIso,
+      salesOrderId: '',
+      salesOrderNumber: '',
+      customerPoNumber: '',
+      quotationNumber: '',
+      customerId: lead.convertedCustomerId || lead.id,
+      customerName: lead.companyName,
+      customerContact: lead.contactPerson || '',
+      contactEmail: lead.email || '',
+      contactMobile: lead.mobile || '',
+      productName: lead.productName || lead.machineType || 'Industrial Process Equipment',
+      specification: lead.requirementDescription || 'As per lead requirement',
+      quantity: Number(lead.quantity) || 1,
+      unit: 'Set',
+      orderValue: Number(lead.budget) || 0,
+      priority: 'high',
+      startDate,
+      deliveryDate: lead.expectedDelivery || fallbackDelivery,
+      projectManager: projectManager || currentUser?.name || 'Project Head',
+      status: 'planning',
+      progressPercent: 0,
+      isPlanningSaved: false,
+      leadId: lead.id,
+      leadNumber: lead.leadNo,
+    } as any;
+
+    const newStages = create16PlanningStagesForProject(newProject);
+    const newMilestones = createDefaultMilestonesForProject(newProject);
+    const newDeptAssignments = createDefaultDepartmentAssignments(newProject);
+    const newTasks = convertPlanningStagesToTasks(newStages, newProject);
+
+    setProjectPlanningStages((prev) => {
+      const updated = [...prev, ...newStages];
+      try { localStorage.setItem('UMA_ERP_projectPlanningStages', JSON.stringify(updated)); } catch (_) {}
+      return updated;
+    });
+    setProjectTasks((prev) => {
+      const updated = [...newTasks, ...prev];
+      try { localStorage.setItem('UMA_ERP_projectTasks', JSON.stringify(updated)); } catch (_) {}
+      return updated;
+    });
+    setProjectMilestones((prev) => [...prev, ...newMilestones]);
+    setDepartmentAssignments((prev) => [...prev, ...newDeptAssignments]);
+    setProjectJobs((prev) => {
+      const updated = deduplicateProjects([newProject, ...prev]);
+      try { localStorage.setItem('UMA_ERP_projectJobs', JSON.stringify(updated)); } catch (_) {}
+      return updated;
+    });
+
+    api.projects.create(newProject).catch(() => {});
+
+    logAction('CREATE', 'Lead → Project Integration', 'Create Project', prjNo, `Generated Project ${prjNo} (${jobNo}) from Lead ${lead.leadNo}`);
+    sendNotification({
+      title: 'New Project Created from Lead',
+      message: `Project ${prjNo} (${jobNo}) for ${lead.companyName} created from Lead ${lead.leadNo}. Ready for Project Planning.`,
+      type: 'success',
+      department: 'project',
+      linkUrl: '/projects',
+      priority: 'high',
+    });
+
+    return newProject;
+  };
+
   // PROJECT MODULE MANAGEMENT FUNCTIONS
   const updateProject = (id: string, prj: Partial<ProjectJobMaster>) => {
     setProjectJobs((prev) => {
@@ -15275,6 +15364,7 @@ export function ERPProvider({ children }: { children: React.ReactNode }) {
         createProjectFromSalesOrder,
         createProjectFromSalesOrderAsync,
         createProjectFromCustomerPO,
+        createProjectFromLead,
         projectJobs: deduplicateProjects(projectJobs),
         isProjectsLoading,
         updateProject,

@@ -44,6 +44,8 @@ export default function ProjectListPage() {
     customerPOs,
     quotations,
     createProjectFromCustomerPO,
+    createProjectFromLead,
+    leads,
     updateProject,
     deleteProject,
     projectPlanningRecords,
@@ -60,6 +62,37 @@ export default function ProjectListPage() {
       return !alreadyHasProject;
     });
   }, [customerPOs, projectJobs]);
+
+  // Leads that do not yet have a project (not lost, and not already covered by an unassigned Customer PO)
+  const availableLeads = useMemo(() => {
+    const norm = (v?: string) => (v || '').trim().toLowerCase();
+    return (leads || []).filter((l) => {
+      if (['lost', 'rejected', 'disqualified'].includes(norm(l.status))) return false;
+      const name = norm(l.companyName);
+      const hasProject = projectJobs.some(
+        (prj) => (prj as any).leadId === l.id || norm(prj.customerName) === name
+      );
+      if (hasProject) return false;
+      const hasOpenPO = availableCustomerPOs.some((po) => norm(po.customerName) === name);
+      return !hasOpenPO;
+    });
+  }, [leads, projectJobs, availableCustomerPOs]);
+
+  const projectSourceOptions = useMemo(
+    () => [
+      ...availableLeads.map((l) => ({
+        value: `lead:${l.id}`,
+        label: `${l.companyName} — ${l.leadNo}`,
+        description: `Lead • ${l.productName || l.machineType || 'Requirement'} • ${l.contactPerson || ''}${l.mobile ? ' • ' + l.mobile : ''} • ${String(l.status || '').replace(/_/g, ' ')}`,
+      })),
+      ...availableCustomerPOs.map((po) => ({
+        value: `po:${po.id}`,
+        label: `${po.customerName || 'Customer'} — ${po.poNumber}`,
+        description: `Customer PO • ${po.quotationNumber ? `Quotation ${po.quotationNumber} • ` : ''}${formatCurrency(po.poAmount)} • PO Date: ${formatDate(po.poDate)}`,
+      })),
+    ],
+    [availableLeads, availableCustomerPOs]
+  );
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,16 +165,18 @@ export default function ProjectListPage() {
   // Handle Create Project from Customer PO
   const handleCreateProject = () => {
     if (!selectedPOId) {
-      setErrorMsg('Please select an unassigned Customer Purchase Order (Customer PO).');
+      setErrorMsg('Please select a Lead or Customer PO to create the project from.');
       return;
     }
     try {
       setCreating(true);
       setErrorMsg('');
-      const newPrj = createProjectFromCustomerPO(selectedPOId);
+      const isLead = selectedPOId.startsWith('lead:');
+      const rawId = selectedPOId.replace(/^(lead|po):/, '');
+      const newPrj = isLead ? createProjectFromLead(rawId) : createProjectFromCustomerPO(rawId);
       setIsCreateModalOpen(false);
       setSelectedPOId('');
-      showToast(`Project ${newPrj.projectNumber} created successfully from Customer PO! Ready for planning.`);
+      showToast(`Project ${newPrj.projectNumber} created successfully from ${isLead ? 'Lead' : 'Customer PO'}! Ready for planning.`);
       router.push(`/projects/planning?projectId=${newPrj.id}&projectNumber=${newPrj.projectNumber}&mode=create`);
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to create project');
@@ -632,7 +667,7 @@ export default function ProjectListPage() {
             <div className="p-4 border-b border-[color:var(--crm-border-default)] bg-[color:var(--crm-bg-app)] rounded-t-2xl flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Briefcase className="w-5 h-5 text-crm-brand-700" />
-                <h3 className="font-bold text-[color:var(--crm-text-primary)] text-sm">Create New Project (From Customer PO)</h3>
+                <h3 className="font-bold text-[color:var(--crm-text-primary)] text-sm">Create New Project (From Lead / Customer PO)</h3>
               </div>
               <button
                 onClick={() => {
@@ -648,7 +683,7 @@ export default function ProjectListPage() {
 
             <div className="p-5 space-y-4 text-xs">
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900 leading-relaxed">
-                Select an inward <strong>Customer Purchase Order (Customer PO)</strong> that has not yet been assigned to a project. All customer details, quotation scope, and target delivery dates will be automatically populated into the new Project.
+                Select a <strong>Lead</strong> or a <strong>Customer Purchase Order</strong> that does not have a project yet. Type a customer name to search. Customer details, requirement and delivery date are filled in automatically.
               </div>
 
               {errorMsg && (
@@ -660,14 +695,14 @@ export default function ProjectListPage() {
 
               <div>
                 <label className="block text-xs font-bold text-[color:var(--crm-text-secondary)] mb-1.5 flex items-center justify-between">
-                  <span>Select Customer Purchase Order (Customer PO) *</span>
+                  <span>Select Lead / Customer PO *</span>
                   <span className="text-[11px] font-mono text-[color:var(--crm-brand-600)]">
-                    {availableCustomerPOs.length} Unassigned POs Available
+                    {availableLeads.length} Leads • {availableCustomerPOs.length} POs without project
                   </span>
                 </label>
-                {availableCustomerPOs.length === 0 ? (
+                {projectSourceOptions.length === 0 ? (
                   <div className="p-4 border border-dashed border-amber-300 rounded-xl bg-amber-50 text-amber-800 text-xs">
-                    All received Customer POs already have active projects created. Please register a new Customer PO first in CRM.
+                    All leads and Customer POs already have projects. Add a new Lead or Customer PO in CRM first.
                   </div>
                 ) : (
                   <CustomSelect
@@ -675,12 +710,8 @@ export default function ProjectListPage() {
                     clearable
                     size="lg"
                     value={selectedPOId}
-                    placeholder="Search customer / PO no. / quotation no..."
-                    options={availableCustomerPOs.map((po) => ({
-                      value: po.id,
-                      label: `${po.customerName || 'Customer'} — ${po.poNumber}`,
-                      description: `${po.quotationNumber ? `Quotation ${po.quotationNumber} • ` : ''}${formatCurrency(po.poAmount)} • PO Date: ${formatDate(po.poDate)}`,
-                    }))}
+                    placeholder="Search customer / lead no. / PO no..."
+                    options={projectSourceOptions}
                     onChange={(v: any) => {
                       setSelectedPOId(typeof v === 'string' ? v : v?.target?.value ?? '');
                       setErrorMsg('');
@@ -692,7 +723,39 @@ export default function ProjectListPage() {
               {selectedPOId && (
                 <div className="p-4 bg-[color:var(--crm-bg-app)] rounded-xl border border-[color:var(--crm-border-default)] space-y-3 text-xs">
                   {(() => {
-                    const po = customerPOs.find((p) => p.id === selectedPOId || p.poNumber === selectedPOId);
+                    if (selectedPOId.startsWith('lead:')) {
+                      const lead = leads.find((l) => l.id === selectedPOId.slice(5));
+                      if (!lead) return null;
+                      return (
+                        <>
+                          <div className="flex justify-between font-semibold">
+                            <span className="text-[color:var(--crm-text-secondary)]">Customer / Client:</span>
+                            <span className="text-[color:var(--crm-text-primary)] font-bold">{lead.companyName}</span>
+                          </div>
+                          <div className="flex justify-between font-semibold">
+                            <span className="text-[color:var(--crm-text-secondary)]">Lead Number:</span>
+                            <span className="font-mono text-crm-brand-700 font-bold">{lead.leadNo}</span>
+                          </div>
+                          <div className="flex justify-between font-semibold">
+                            <span className="text-[color:var(--crm-text-secondary)]">Contact:</span>
+                            <span className="text-[color:var(--crm-text-primary)] font-bold">{lead.contactPerson || '-'}{lead.mobile ? ` • ${lead.mobile}` : ''}</span>
+                          </div>
+                          <div className="flex justify-between font-semibold">
+                            <span className="text-[color:var(--crm-text-secondary)]">Equipment / Machine:</span>
+                            <span className="text-[color:var(--crm-text-primary)] font-bold truncate max-w-xs">{lead.productName || lead.machineType || '-'}</span>
+                          </div>
+                          <div className="flex justify-between font-semibold">
+                            <span className="text-[color:var(--crm-text-secondary)]">Budget:</span>
+                            <span className="font-mono text-emerald-700 font-bold">{formatCurrency(Number(lead.budget) || 0)}</span>
+                          </div>
+                          <div className="flex justify-between font-semibold">
+                            <span className="text-[color:var(--crm-text-secondary)]">Expected Delivery:</span>
+                            <span className="font-mono text-[color:var(--crm-text-secondary)] font-bold">{lead.expectedDelivery ? formatDate(lead.expectedDelivery) : 'Not set (default 60 days)'}</span>
+                          </div>
+                        </>
+                      );
+                    }
+                    const po = customerPOs.find((p) => p.id === selectedPOId.slice(3));
                     if (!po) return null;
                     const qtn = quotations.find((q) =>
                       (po.quotationId && (q.id === po.quotationId || q.quotationNumber === po.quotationId)) ||
