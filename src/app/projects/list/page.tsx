@@ -7,6 +7,7 @@ import { useERP } from '../../../context/ERPContext';
 import { ERPListPageLayout, ERPColumn } from '../../../components/ui/ERPListPageLayout';
 import { KCard } from '../../../components/ui/KCard';
 import { StatusBadge } from '../../../components/workflow/StatusBadge';
+import { CustomSelect } from '../../../components/ui/CustomSelect';
 import { ProjectJobMaster } from '../../../types/crm';
 import { formatCurrency, formatDate } from '../../../lib/utils';
 import {
@@ -627,8 +628,8 @@ export default function ProjectListPage() {
       {/* CREATE PROJECT FROM CUSTOMER PO MODAL */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white border border-[color:var(--crm-border-default)] rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden">
-            <div className="p-4 border-b border-[color:var(--crm-border-default)] bg-[color:var(--crm-bg-app)] flex items-center justify-between">
+          <div className="bg-white border border-[color:var(--crm-border-default)] rounded-2xl shadow-2xl w-full max-w-xl overflow-visible">
+            <div className="p-4 border-b border-[color:var(--crm-border-default)] bg-[color:var(--crm-bg-app)] rounded-t-2xl flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Briefcase className="w-5 h-5 text-crm-brand-700" />
                 <h3 className="font-bold text-[color:var(--crm-text-primary)] text-sm">Create New Project (From Customer PO)</h3>
@@ -669,21 +670,22 @@ export default function ProjectListPage() {
                     All received Customer POs already have active projects created. Please register a new Customer PO first in CRM.
                   </div>
                 ) : (
-                  <select
+                  <CustomSelect
+                    searchable
+                    clearable
+                    size="lg"
                     value={selectedPOId}
-                    onChange={(e) => {
-                      setSelectedPOId(e.target.value);
+                    placeholder="Search customer / PO no. / quotation no..."
+                    options={availableCustomerPOs.map((po) => ({
+                      value: po.id,
+                      label: `${po.customerName || 'Customer'} — ${po.poNumber}`,
+                      description: `${po.quotationNumber ? `Quotation ${po.quotationNumber} • ` : ''}${formatCurrency(po.poAmount)} • PO Date: ${formatDate(po.poDate)}`,
+                    }))}
+                    onChange={(v: any) => {
+                      setSelectedPOId(typeof v === 'string' ? v : v?.target?.value ?? '');
                       setErrorMsg('');
                     }}
-                    className="w-full px-3 py-2 bg-white border border-[color:var(--crm-border-default)] rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-crm-brand-700 text-[color:var(--crm-text-primary)]"
-                  >
-                    <option value="">-- Choose Customer PO to Create Project --</option>
-                    {availableCustomerPOs.map((po) => (
-                      <option key={po.id} value={po.id}>
-                        {po.poNumber} • {po.customerName} • {formatCurrency(po.poAmount)} (PO Date: {formatDate(po.poDate)})
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
               </div>
 
@@ -740,7 +742,7 @@ export default function ProjectListPage() {
               )}
             </div>
 
-            <div className="p-4 border-t border-[color:var(--crm-border-default)] bg-[color:var(--crm-bg-app)] flex justify-end gap-2">
+            <div className="p-4 border-t border-[color:var(--crm-border-default)] bg-[color:var(--crm-bg-app)] rounded-b-2xl flex justify-end gap-2">
               <button
                 onClick={() => {
                   setIsCreateModalOpen(false);

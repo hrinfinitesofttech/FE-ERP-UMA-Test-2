@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useERP } from '../../../context/ERPContext';
 import { ERPListPageLayout, ERPColumn } from '../../../components/ui/ERPListPageLayout';
 import { KCard } from '../../../components/ui/KCard';
+import { CustomSelect } from '../../../components/ui/CustomSelect';
 import { StatusBadge } from '../../../components/workflow/StatusBadge';
 import { ProjectPlanningRecord, PlannedTaskItem, ProjectJobMaster, MasterTask } from '../../../types/crm';
 import { formatDate } from '../../../lib/utils';
@@ -710,22 +711,22 @@ export default function ProjectPlanningPage() {
                     All existing projects already have project planning records created. You can create a new project first or edit an existing plan.
                   </div>
                 ) : (
-                  <select
+                  <CustomSelect
+                    searchable
+                    size="lg"
                     value={selectedProjectId}
-                    onChange={(e) => {
-                      setSelectedProjectId(e.target.value);
+                    placeholder="Search customer / project no. / product..."
+                    disabled={Boolean(editingRecordId)}
+                    options={availableProjectsForPlanning.map((p) => ({
+                      value: p.id,
+                      label: `${p.customerName || 'Customer'} — ${p.projectNumber}`,
+                      description: `${p.productName || ''}${p.customerPoNumber ? ` • PO ${p.customerPoNumber}` : ''}`,
+                    }))}
+                    onChange={(v: any) => {
+                      setSelectedProjectId(typeof v === 'string' ? v : v?.target?.value ?? '');
                       setFormErrors({});
                     }}
-                    disabled={Boolean(editingRecordId)}
-                    className="w-full px-3 py-2 bg-white border border-[color:var(--crm-border-default)] rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-crm-brand-700 text-[color:var(--crm-text-primary)]"
-                  >
-                    <option value="">-- Choose Project To Plan --</option>
-                    {availableProjectsForPlanning.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.projectNumber} • {p.customerName} • {p.productName}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 )}
               </div>
 
